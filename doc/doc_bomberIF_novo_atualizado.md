@@ -2,7 +2,7 @@
 
 ## Recurso em validação — Joselice: Recurso Deferido (28/11/2026)
 
-**Estado:** implementado na branch `feat/joselice-recurso-deferido-15s-2026-11-28`, criada sobre `feat/valkenedy-backtracking-3s-2026-11-28` (PR #18), que por sua vez preserva a introdução do Laboratório e a passiva de Arthur (PR #16). **Ainda não integrado à `main`; testes completos de build e partidas multiplayer são pendentes.**
+**Estado:** implementado no [PR #19](https://github.com/MaxRp1/BomberIF/pull/19), branch `feat/joselice-recurso-deferido-15s-2026-11-28`, em rascunho contra `feat/valkenedy-backtracking-3s-2026-11-28` (PR #18), que por sua vez preserva a introdução do Laboratório e a passiva de Arthur (PR #16). **Ainda não integrado à `main`; testes completos de build e partidas multiplayer são pendentes.**
 
 ### Identidade, acionamento e recarga
 

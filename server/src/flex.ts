@@ -1,5 +1,5 @@
 import type { Server } from 'socket.io'
-import type { BlockDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlexTerrainDestroyedDTO, GameStateDTO } from '#/dto'
+import type { BlockDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlexEditRequestDTO, FlexTerrainDestroyedDTO, GameStateDTO } from '#/dto'
 import { FLEX_EDIT_COOLDOWN_MS, FLEX_SPRITE_ID, flexBlockDTO, flexEditForCell, flexFrontCell, flexTargetOverlapsPlayer } from '#/flex'
 import type { SIDES } from '#/dto'
 import type { Socket } from '~/extends'
@@ -63,7 +63,7 @@ function reject(socket:Socket,reason:FlexEditRejectDTO['reason'],remainingMs?:nu
   socket.emit('flex_edit_reject',dto)
 }
 
-export function onFlexEdit(io:Server,socket:Socket):void {
+export function onFlexEdit(io:Server,socket:Socket,dto:FlexEditRequestDTO):void {
   const roomId=socket.data.roomId,now=Date.now()
   const room=io.sockets.adapter.rooms.get(roomId)
   const board=boards.get(roomId)
@@ -82,7 +82,8 @@ export function onFlexEdit(io:Server,socket:Socket):void {
   const {row,column}=target
   const current=board.cells[row][column]
   const mode=flexEditForCell(current?.t??null)
-  if(!mode)return reject(socket,'blocked')
+  if(!mode||!dto||(dto.expected!=='place'&&dto.expected!=='remove')||dto.expected!==mode)
+    return reject(socket,'blocked')
   if(mode==='place') {
     // Colisão por hitbox, inclusive no próprio Flex; impede aprisionar
     // jogadores com um bloco criado no meio do personagem.

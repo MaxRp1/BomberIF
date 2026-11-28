@@ -695,18 +695,28 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
         type="button"
         $touch={touchEnabled}
         $portrait={touchPortrait}
-        disabled={!skillActive || !localPlayer.active || skillRemaining > 0 || stunRemaining > 0 ||
-          (localPlayer.isValkenedy && (localPlayer.backtrackPending || !!localPlayer.holding))}
+        disabled={!skillActive || !localPlayer.active || skillRemaining > 0 ||
+          (stunRemaining > 0 && !localPlayer.isJoselice) ||
+          (localPlayer.isValkenedy && (localPlayer.backtrackPending || !!localPlayer.holding)) ||
+          (localPlayer.isJoselice && localPlayer.cleansePending)}
         onClick={() => localPlayer.useCharacterSkill()}
-        title={localPlayer.isValkenedy
-          ? 'Backtracking de Valkenedy: retorna 3s, recarga de 20s (E ou LB/L1)'
-          : 'Habilidade de Mamedes: E no teclado ou LB/L1 no controle'}
+        title={localPlayer.isJoselice
+          ? 'Recurso Deferido: remove todas as penalidades, inclusive stun; recarga de 15s (E ou LB/L1)'
+          : localPlayer.isValkenedy
+            ? 'Backtracking de Valkenedy: retorna até 3s, recarga de 20s (E ou LB/L1)'
+            : 'Habilidade de Mamedes: E no teclado ou LB/L1 no controle'}
         aria-label={skillRemaining > 0
-          ? `${localPlayer.isValkenedy?'Backtracking':'Raio'}: ${skillRemaining} segundos de recarga`
-          : localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
+          ? (localPlayer.isJoselice?'Recurso Deferido':localPlayer.isValkenedy?'Backtracking':'Raio') +
+            ': ' + skillRemaining + ' segundos de recarga'
+          : localPlayer.isJoselice ? 'Remover todas as penalidades da Joselice' :
+            localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
       >
-        <strong>{localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
-        <span>{stunRemaining > 0 ? 'ATORDOADO' : skillRemaining > 0 ? `${skillRemaining}s` :
+        <strong>{localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
+        <span>{skillRemaining > 0 ? skillRemaining + 's' :
+          localPlayer.isJoselice && localPlayer.cleansePending ? 'ANALISANDO' :
+          localPlayer.isJoselice && cleanseStatus ? cleanseStatus :
+          localPlayer.isJoselice && stunRemaining > 0 ? 'E · CURAR STUN' :
+          stunRemaining > 0 ? 'ATORDOADO' :
           localPlayer.isValkenedy && localPlayer.backtrackPending ? 'PROCESSANDO' :
           localPlayer.isValkenedy && backtrackStatus ? backtrackStatus : 'E · LB/L1'}</span>
       </SkillButton>

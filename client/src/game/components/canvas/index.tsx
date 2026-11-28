@@ -359,6 +359,58 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }
 
+  // Um evento do servidor é aplicado de forma idêntica em todas as
+  // telas: blocos novos não têm power-up; remover um bloco original
+  // revela normalmente o item que ele já escondia.
+  function onFlexEditApply(dto:FlexEditApplyDTO) {
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
+       !Number.isInteger(dto.p)||!Number.isInteger(dto.revision)||
+       !Array.isArray(dto.a)||dto.a.length!==2)return
+    const [row,column]=dto.a
+    if(!Number.isInteger(row)||!Number.isInteger(column)||
+       row<0||row>=state.blocks.blocks.length||
+       column<0||column>=state.blocks.blocks[row].length)return
+    const player=state.players.players[dto.p]
+    if(!player?.isFlex||player.spriteId!==FLEX_SPRITE_ID)return
+    const previous=state.blocks.getBlock([row,column])
+    if(dto.mode==='remove') {
+      if(previous?.t==='D') state.blocks.destroyBlock([row,column])
+    } else if(dto.mode==='place') {
+      state.blocks.putBlock(flexBlockDTO(row,column,dto.revision),[row,column])
+    } else return
+    const now=Date.now()
+    player.flexFlashUntil=now+650
+    player.flexFlashAxes=[row,column]
+    player.flexFlashMode=dto.mode
+    player.flexPending=false
+    player.flexNotice=dto.mode==='remove'?'BLOCO REMOVIDO':'BLOCO CRIADO'
+    player.flexNoticeUntil=now+1100
+    if(dto.p===myself){
+      player.skillReadyAt=now+dto.cooldownMs
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setFlexStatus(player.flexNotice)
+    }
+  }
+
+  function onFlexEditReject(dto:FlexEditRejectDTO){
+    const player=state?.players.myself
+    if(!player?.isFlex||!player.active||!dto)return
+    const now=Date.now()
+    player.flexPending=false
+    if(dto.reason==='cooldown'&&typeof dto.remainingMs==='number') {
+      player.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    }
+    const notices:Record<FlexEditRejectDTO['reason'],string>={
+      cooldown:'EM RECARGA',
+      unavailable:'INDISPONÍVEL',
+      blocked:'POSIÇÃO BLOQUEADA',
+      occupied:'CASA OCUPADA'
+    }
+    player.flexNotice=notices[dto.reason]||'INDISPONÍVEL'
+    player.flexNoticeUntil=now+1500
+    setFlexStatus(player.flexNotice)
+  }
+
   // Joselice pode usar a habilidade enquanto está atordoada.
   // A cura só é aplicada depois do evento confirmado pelo servidor.
   function onJoseliceCleanseApply(dto:JoseliceCleanseApplyDTO) {

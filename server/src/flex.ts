@@ -103,9 +103,9 @@ export function onFlexEdit(io:Server,socket:Socket,dto:FlexEditRequestDTO):void 
   if(mode==='remove')board.cells[row][column]=current?.t==='D'&&current.b?{t:'B'}:null
   else board.cells[row][column]=flexBlockDTO(row,column,revision)
   socket.data.flexSkillReadyAt=now+FLEX_EDIT_COOLDOWN_MS
-  const dto:FlexEditApplyDTO={
+  const applied:FlexEditApplyDTO={
     roomId,p:socket.data.index,a:[row,column],mode,revision,
     cooldownMs:FLEX_EDIT_COOLDOWN_MS
   }
-  io.to(roomId).emit('flex_edit_apply',dto)
+  io.to(roomId).emit('flex_edit_apply',applied)
 }

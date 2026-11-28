@@ -2,7 +2,7 @@
 
 ## Recurso em validação — Adriano: Cache Compartilhado (28/11/2026)
 
-**Estado:** implementação na branch `feat/adriano-cache-compartilhado-2026-11-28`, derivada da branch de Flex (PR #20), que incorpora Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Ainda não está na `main` e precisa de build integral e teste multiplayer.**
+**Estado:** implementado no [PR #21](https://github.com/MaxRp1/BomberIF/pull/21), em rascunho, branch `feat/adriano-cache-compartilhado-2026-11-28`, derivada da branch de Flex (PR #20), que incorpora Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Ainda não está na `main` e precisa de build integral e teste multiplayer.**
 
 ### Identidade e funcionamento
 

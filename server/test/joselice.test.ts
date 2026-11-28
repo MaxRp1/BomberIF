@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { JOSELICE_CLEANSE_COOLDOWN_MS, JOSELICE_SPRITE_ID, cleanseAllPenalties } from '../../shared/joselice'
-import { initialPingEffect, initialSignalMotion, PING_FIRST_PICKUP_PERCENT } from '../../shared/virus'
+import type { CleansableStatus } from '../../shared/joselice'
+import { initialSignalMotion, PING_FIRST_PICKUP_PERCENT } from '../../shared/virus'
 import { onJoseliceCleanse } from '../src/joselice'
 import type { Server } from 'socket.io'
 import type { Socket } from '../src/extends'
@@ -22,7 +23,7 @@ function fixture() {
   return {socket,io,events,broadcasts}
 }
 
-function status() {
+function status():CleansableStatus {
   return {
     stunnedUntil:50000,mamedesStunUntil:50000,kickStunUntil:49999,kickStunStartedAt:45000,
     linearVirusUntil:54000,linearNotice:'virus' as const,linearNoticeUntil:51000,

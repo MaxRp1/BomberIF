@@ -1,5 +1,76 @@
 # Estudo Técnico - BomberIF
 
+## Recurso em validação — Joselice: Recurso Deferido (28/11/2026)
+
+**Estado:** implementado na branch `feat/joselice-recurso-deferido-15s-2026-11-28`, criada sobre `feat/valkenedy-backtracking-3s-2026-11-28` (PR #18), que por sua vez preserva a introdução do Laboratório e a passiva de Arthur (PR #16). **Ainda não integrado à `main`; testes completos de build e partidas multiplayer são pendentes.**
+
+### Identidade, acionamento e recarga
+
+- **Personagem:** Joselice, coordenadora, **sprite `6.png`** (comparação da ilustração no GDD com a spritesheet numerada).
+- **Habilidade:** Recurso Deferido, uma **limpeza de todas as penalidades reversíveis ativas**. Disponível pelo teclado **E**, pelo botão **LB/L1** do gamepad e pelo botão pixel art **DEFERIR** da interface.
+- **Recarga:** **15 segundos** (`JOSELICE_CLEANSE_COOLDOWN_MS = 15000`), contados somente após a confirmação do servidor. Requisições rejeitadas não alteram a recarga. O servidor valida sprite, vida, sala, prontidão e intervalo; o cliente não envia alvo nem duração. A cura **pode ser ativada mesmo sob stun**, caso a recarga já tenha terminado.
+- **Protocolo:** `joselice_cleanse_request` (cliente → servidor, sem parâmetros), `joselice_cleanse_apply` (servidor → sala, com `roomId`, índice e cooldown), e `joselice_cleanse_reject` (servidor → autor, com razão e tempo restante opcional). Ao aceitar, o servidor zera imediatamente `socket.data.stunnedUntil`, abrangendo a habilidade do Mamedes e o Chute com vírus. Todos os clientes aplicam a limpeza sobre a cópia da Joselice e exibem o efeito visual, enquanto o jogador local atualiza os próprios controles/recarga.
+- Um pedido sem penalidades também consome a habilidade se autorizado (não constitui imunidade preventiva). A limpeza não deixa o jogador imune a penalidades **novas** coletadas ou sofridas depois.
+
+### Penalidades efetivamente removidas
+
+| Origem | Condição negativa removida | Comportamento após cura |
+|---|---|---|
+| Mamedes e Chute mutado | `stunnedUntil`, `mamedesStunUntil`, `kickStunUntil` e `kickStunStartedAt` | Sai imediatamente do stun no servidor e em todos os clientes |
+| Função Linear (vírus) | `linearVirusUntil` | Raio de explosão anterior é restaurado, sem apagar buffs `+3` acumulados |
+| Grafo normal/vírus | `invertedUntil` e `invertedUntilDeath` | Controles voltam à orientação correta; o bônus `boostedUntil` não é modificado |
+| Troca de Dados (vírus) | `holdMutation = 'virus'` | Restabelece o carregamento/arremesso normal; um buff de velocidade suprimido pelo Download Limitado pode voltar a funcionar |
+| Chute (vírus) | `kickMutation = 'virus'` | Chute normal restaurado; a tontura associada também é removida |
+| Firewall (vírus) | `firewallMode = 'virus'` | Modo transformado em `normal` pelo **tempo restante**, sem estender os seis segundos |
+| Sinal Ruim, mutação negativa | `signalMotion.mode = 'virus'` | Encerra a rampa de lentidão (Download Limitado); Download Turbo positivo não é afetado |
+| Sinal Ruim, efeito normal | `speed` abaixo de `baseSpeed` | Velocidade é restaurada **até no mínimo** sua velocidade base, preservando quaisquer aumentos atuais |
+| Sinal Bom, mutação negativa | Saldo de Ping Alto acumulado e percentual negativo já ativo | Os valores negativos deixam de existir; os percentuais positivos permanecem |
+
+**Tratamento especial do Sinal Bom:** a implementação mantém `positivePingPickups`, `positivePingPercent` e `activePositivePingPercent` na Joselice, atualizados quando coleta um buff e ao posicionar uma bomba. Ao limpar, o saldo `pingEffect` é reconstruído exclusivamente com a parcela positiva, inclusive se o efeito de três segundos ainda estiver ativo. O `Download Limitado`, que elimina melhorias de velocidade já adquiridas, também zera esses contadores. **A cura não recria buffs que já haviam sido destruídos por outro efeito.**
+
+**Limites do poder:** não ressuscita mortos (incluindo IHM), não volta o tempo, não restitui itens gastos, não desfaz explosões, bombas, blocos destruídos ou ranking e não remove as regras físicas ambientais do mapa. Por exemplo, no Refeitório, ao pisar num piso lento de novo a lentidão ambiental volta a ser aplicada; ela não é um debuff acumulado de personagem. A habilidade não modifica a lógica de mutações nem suas probabilidades.
+
+### Mudanças de implementação
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `shared/joselice.ts` | Constantes `JOSELICE_SPRITE_ID=6`, cooldown 15s e função pura `cleanseAllPenalties` com todos os efeitos removíveis. |
+| `shared/dto.ts` | `JoseliceCleanseApplyDTO` e `JoseliceCleanseRejectDTO`. |
+| `server/src/joselice.ts` | Autoriza uso somente pela própria Joselice; valida recarga, sala, personagem e vida; remove o stun do servidor e emite evento de confirmação para a sala. |
+| `server/src/ioListener.ts`, `server/src/factory.ts` | Evento `joselice_cleanse_request` e reinicialização da recarga a cada rodada. |
+| `client/src/services/socket.ts` | Emissão do pedido sem coordenadas/identidade fornecidas pelo cliente. |
+| `client/src/game/entities/player.ts` | Rota de E/LB/L1, habilitação durante stun, limpeza completa, persistência local dos positivos do Ping e controle de recarga. |
+| `client/src/game/components/canvas/index.tsx` | Recebe os eventos da sala, atualiza HUD com 15 segundos, libera botão mesmo atordoada e mantém o tutorial do Laboratório. |
+| `client/src/game/util/joseliceVisual.ts` | Efeito temporário pixel art, sincronizado pela confirmação do servidor. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome Joselice e descrição da habilidade no seletor. |
+| `server/test/joselice.test.ts`, `server/package.json` | Dez testes de múltiplos debuffs, conservação de buffs e autorização/cooldown; script `yarn test:joselice`. |
+| `GDD_BomberIF_Final` | Ficha da Joselice e contexto narrativo dos personagens atualizados no Google Docs. |
+
+### Testes e próximos passos
+
+**Verificado em ambiente de validação isolado com o código do repositório:** **10/10 testes** de regra e servidor passaram (Node test), **13 arquivos TS/TSX** passaram pelo verificador sintático e o tipo das regras compartilhadas passou por `tsc --strict`. Essa checagem isolada **não substitui** os builds reais nem uma partida multiplayer.
+
+```bash
+git fetch origin
+git switch --track origin/feat/joselice-recurso-deferido-15s-2026-11-28
+cd server
+yarn test:joselice
+yarn test:backtracking
+yarn test:stun
+yarn test:arthur
+yarn test:lab-intro
+yarn test:virus
+yarn test:lobby
+yarn typecheck
+yarn build
+cd ../client
+yarn build
+```
+
+**Teste visual prioritário:** abrir dois navegadores, selecionar Joselice e Mamedes, atordoar a coordenadora e curar com E enquanto o stun ainda está ativo; confirmar que o bloqueio some em ambas as telas, que a recarga dura 15s e que um segundo pedido durante cooldown é recusado. Em seguida, testar o Laboratório com múltiplos vírus ao mesmo tempo (Linear + Grafo + Ping Alto + Download Limitado + Chute), incluindo buff positivo combinado, depois conferir que todos os negativos desapareceram sem perder bônus. Repetir em Campo/Refeitório, incluindo Firewall negativo, e testar nova rodada, morte, reconexão e uma segunda Joselice na mesma sala. **A validação integrada permanece pendente.**
+
+---
+
 ## Recurso em desenvolvimento — Backtracking do Valkenedy (28/11/2026)
 
 **Estado:** implementado no [PR #18](https://github.com/MaxRp1/BomberIF/pull/18), branch `feat/valkenedy-backtracking-3s-2026-11-28`, aberto em rascunho contra a branch do PR #16 (tutorial do Laboratório + Arthur). **Ainda não integrado à `main`; testes isolados da lógica passaram, mas builds completos, conexão real e partidas conjuntas precisam ser executados.** Valkenedy é o **sprite 0.png**, conferido a partir da ficha ilustrada no GDD.

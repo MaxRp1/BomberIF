@@ -2,6 +2,7 @@ import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRE
 import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
 import { JOSELICE_CLEANSE_FLASH_MS, JOSELICE_SPRITE_ID, cleanseAllPenalties } from '#/joselice'
 import { FLEX_SPRITE_ID, FlexEditMode } from '#/flex'
+import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import { flexLocalTarget } from '~/game/util/flex'
 import { BacktrackApplyDTO, MoveDTO, PlayerDTO, SIDES } from '#/dto'
 import { LABORATORY_STAGE, LINEAR_NOTICE_DURATION_MS, PING_FIRST_PICKUP_PERCENT, PING_NEXT_PICKUP_PERCENT, LinearMutation, PingEffectState, SignalMotion, activatePingOnBombPlaced, applyGraphPickup, applyPingPickup, canPickUpBomb, carrySpeedMultiplier, effectiveBombReach, firewallExplosionImmune, initialPingEffect, initialSignalMotion, graphControlsInverted, graphHeldMovement, graphSpeedMultiplier, pingSpeedMultiplier, reachAfterFling, resetPingUpgrades, signalPickupMode, stunVisualAt, updateSignalMotion } from '#/virus'
@@ -49,6 +50,9 @@ export interface Player {
   isValkenedy       : boolean
   isJoselice        : boolean
   isFlex            : boolean
+  isAdriano         : boolean
+  cacheFlashUntil   : number
+  cacheBonusCount   : number
   flexPending       : boolean
   flexRequestedAt   : number
   flexFlashUntil    : number
@@ -186,6 +190,9 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isValkenedy: props.sprite === VALKENEDY_SPRITE_ID,
     isJoselice: props.sprite === JOSELICE_SPRITE_ID,
     isFlex: props.sprite === FLEX_SPRITE_ID,
+    isAdriano: props.sprite === ADRIANO_SPRITE_ID,
+    cacheFlashUntil:0,
+    cacheBonusCount:0,
     flexPending:false,
     flexRequestedAt:0,
     flexFlashUntil:0,
@@ -945,6 +952,7 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.backtrackPending=false
   this.cleansePending=false
   this.flexPending=false
+  this.cacheFlashUntil=0
   this.flexNotice=''
   this.flexNoticeUntil=0
   this.flexFlashUntil=0

@@ -36,6 +36,17 @@ export interface StunFireDTO {
   s: SIDES
 }
 
+/** Joselice (sprite 6): cura sincronizada e autorizada pelo servidor. */
+export interface JoseliceCleanseApplyDTO {
+  roomId: string
+  p: number
+  cooldownMs: number
+}
+export interface JoseliceCleanseRejectDTO {
+  reason: 'cooldown'|'unavailable'
+  remainingMs?: number
+}
+
 /** Valkenedy: o cliente solicita, o servidor oferece a posição histórica,
  * e a confirmação só é enviada após validar colisões no mapa local. */
 export interface BacktrackOfferDTO {

@@ -49,7 +49,7 @@ export default function ioListener (io:Server) {
     socket.on('backtrack_confirm', dto => onBacktrackConfirm(io,socket,dto))
     socket.on('backtrack_cancel', dto => onBacktrackCancel(socket,dto))
     socket.on('joselice_cleanse_request', () => onJoseliceCleanse(io,socket))
-    socket.on('flex_edit_request', () => onFlexEdit(io,socket))
+    socket.on('flex_edit_request', dto => onFlexEdit(io,socket,dto))
     socket.on('flex_terrain_destroyed', dto => onFlexBlockDestroyed(socket,dto))
 
   })

@@ -204,6 +204,9 @@ export interface NullifyBlockDTO {
   a : [number, number] // block axes
 }
 
+export interface FlexEditRequestDTO {
+  expected: 'place'|'remove'
+}
 export interface FlexTerrainDestroyedDTO {
   a: [number,number]
   revision: number

@@ -11,6 +11,7 @@ import {
 import { Socket } from '~/extends'
 import { beginRankingRound } from '~/ranking'
 import { initializeBacktrackingForSocket } from '~/backtracking'
+import { initializeFlexBoard } from '~/flex'
 
 const CAFETERIA_STAGE = 2
 const SLOW_FLOOR_COUNT = 12
@@ -59,6 +60,8 @@ export function startGameFactory (
     p.data.frankLifeUsed = false
     p.data.skillReadyAt = 0
     p.data.joseliceSkillReadyAt = 0
+    p.data.flexSkillReadyAt = 0
+    p.data.flexFacing = 'D'
     p.data.stunnedUntil = 0
     p.data.pendingKickImpacts = new Set<string>()
     p.emit('myself', index)
@@ -68,6 +71,9 @@ export function startGameFactory (
 
   // Cria o estado inicial da partida
   const state = stateFactory()
+
+  // Copia o mapa da rodada para validar todas as alterações de Flex.
+  initializeFlexBoard(roomId,state)
 
   // Cada rodada limpa a geração, recarga e posições históricas de Valkenedy.
   const historyStartedAt=Date.now()

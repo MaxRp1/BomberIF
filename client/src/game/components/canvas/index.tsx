@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { LAB_INTRO_STORAGE_KEY, LabIntroMode, labIntroModeForStage, mayAnnounceRoundReady } from '#/labIntro'
 import { FRANK_SPRITE_ID, OVERCLOCK_DETONATION_MULTIPLIER, STUN_COOLDOWN_MS } from '#/constants'
 import { VALKENEDY_SPRITE_ID } from '#/backtracking'
-import { BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
+import { JOSELICE_SPRITE_ID } from '#/joselice'
+import { BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory } from '~/game/entities/block'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
 import { EntitiesFactory } from '~/game/entities/factory'
@@ -20,6 +21,7 @@ import { SlowFloorsFactory } from '~/game/entities/slowFloor'
 import { renderExplosionPreview } from '~/game/util/explosionPreview'
 import { renderArthurHiddenBonuses } from '~/game/util/arthurVision'
 import { drawBacktrackFlash, isBacktrackDestinationSafe } from '~/game/util/backtracking'
+import { drawJoseliceCleanse } from '~/game/util/joseliceVisual'
 import { RankingPanel, RankingToggle } from './rankingStyle'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
@@ -86,6 +88,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const [stunRemaining, setStunRemaining] = useState(0)
   const [skillActive, setSkillActive] = useState(false)
   const [backtrackStatus, setBacktrackStatus] = useState('')
+  const [cleanseStatus, setCleanseStatus] = useState('')
 
   // Cada cliente envia ready apenas uma vez, depois de carregar recursos
   // e concluir seu aviso. A rodada começa no evento coletivo ready.
@@ -145,7 +148,10 @@ function render () {
     state?.entities.render(context)
     state?.players.render(context)
   }
-  if (state) drawBacktrackFlash(context,state,Date.now())
+  if (state) {
+    drawBacktrackFlash(context,state,Date.now())
+    drawJoseliceCleanse(context,state,Date.now())
+  }
 }
 
 function startGame (dto:StartGameDTO) {
@@ -189,6 +195,7 @@ function startGame (dto:StartGameDTO) {
   setSkillActive(false)
   setSkillRemaining(0)
   setBacktrackStatus('')
+  setCleanseStatus('')
   setStunRemaining(0)
 }
 
@@ -449,6 +456,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('backtrack_offer', onBacktrackOffer)
     socket.on('backtrack_reject', onBacktrackReject)
     socket.on('backtrack_apply', onBacktrackApply)
+    socket.on('joselice_cleanse_apply', onJoseliceCleanseApply)
+    socket.on('joselice_cleanse_reject', onJoseliceCleanseReject)
     return () => {
       socket.off('start_game', startGame)
       socket.off('ready', onReady)
@@ -470,6 +479,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('backtrack_offer', onBacktrackOffer)
       socket.off('backtrack_reject', onBacktrackReject)
       socket.off('backtrack_apply', onBacktrackApply)
+      socket.off('joselice_cleanse_apply', onJoseliceCleanseApply)
+      socket.off('joselice_cleanse_reject', onJoseliceCleanseReject)
     }
   }, [state])
 
@@ -536,13 +547,13 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }, [])
 
-  // HUD de recarga compartilhado pelo Mamedes e Valkenedy.
+  // HUD de recarga compartilhado por Mamedes, Valkenedy e Joselice.
   useEffect(() => {
     if (typeof myself !== 'number' || !state) return
 
     const interval = setInterval(() => {
       const player = state.players.players[myself]
-      if (!player?.isMamedes && !player?.isValkenedy) return
+      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice) return
 
       // Também reflete a morte do personagem, que muta Player fora do React.
       setSkillActive(player.active)
@@ -551,6 +562,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       setSkillRemaining(Math.ceil(Math.max(0, player.skillReadyAt - now) / 1000))
       setStunRemaining(Math.ceil(Math.max(0, player.stunnedUntil - now) / 1000))
       if (player.isValkenedy) setBacktrackStatus(now<player.backtrackNoticeUntil?player.backtrackNotice:'')
+      if (player.isJoselice) setCleanseStatus(now<player.cleanseNoticeUntil?player.cleanseNotice:'')
     }, 150)
 
     return () => clearInterval(interval)
@@ -650,7 +662,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   })}
 </RankingPanel>
 
-    {(localPlayer?.isMamedes || localPlayer?.isValkenedy) && (
+    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice) && (
       <SkillButton
         type="button"
         $touch={touchEnabled}

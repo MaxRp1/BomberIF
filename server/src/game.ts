@@ -5,6 +5,7 @@ import { FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmPickupDTO, IhmResultDTO
 import { Socket } from '~/extends'
 import { claimIhmPickup, registerDefeat } from '~/ranking'
 import { backtrackingMoveEpochAllowed, clearBacktrackingForSocket, trackBacktrackingMove } from '~/backtracking'
+import { onFlexBombPlaced, onFlexBonusPicked } from '~/flex'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
@@ -19,12 +20,15 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 
   socket.data.playerX = dto.x
   socket.data.playerY = dto.y
+  if (dto.s==='U'||dto.s==='D'||dto.s==='L'||dto.s==='R') socket.data.flexFacing=dto.s
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('mv', dto)
 }
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
   if (isStunned(socket)) return
+  if (!dto || !Array.isArray(dto.a)) return
+  onFlexBombPlaced(socket,dto.i,dto.a)
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('pb', dto)
 }
@@ -92,6 +96,8 @@ export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
 }
 
 export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
+  if (!dto || !Array.isArray(dto.a) || dto.a.length!==2) return
+  onFlexBonusPicked(socket,dto.a)
   io.to(socket.data.roomId).emit('nb', dto)
 }
 

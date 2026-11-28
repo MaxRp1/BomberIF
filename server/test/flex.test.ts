@@ -64,23 +64,23 @@ test('bloco D remove, vazio coloca, I e bônus não são editáveis',()=>{
 
 test('o servidor remove o destrutível e revela o power-up existente',()=>{
   const f=setup('remove')
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.broadcasts.length,1)
   assert.deepEqual(f.broadcasts[0],{event:'flex_edit_apply',data:{
     roomId:f.roomId,p:0,a:[3,3],mode:'remove',revision:1,cooldownMs:15000
   }})
   assert.ok(f.socket.data.flexSkillReadyAt>Date.now())
   f.socket.data.flexSkillReadyAt=0
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.events.at(-1)?.data.reason,'blocked')
 })
 
 test('após coletar bônus, cria um bloco normal sem item e com revisão incrementada',()=>{
   const f=setup('pickup')
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   onFlexBonusPicked(f.socket,[3,3])
   f.socket.data.flexSkillReadyAt=0
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.broadcasts.length,2)
   assert.deepEqual(f.broadcasts[1].data,{
     roomId:f.roomId,p:0,a:[3,3],mode:'place',revision:2,cooldownMs:15000
@@ -91,15 +91,15 @@ test('destruição por explosão e revisões antigas não apagam bloco novo',()=
   const f=setup('revisions')
   onFlexBlockDestroyed(f.socket,{a:[3,3],revision:0})
   onFlexBonusPicked(f.socket,[3,3])
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.broadcasts.at(-1)?.data.mode,'place')
   onFlexBlockDestroyed(f.socket,{a:[3,3],revision:0})
   f.socket.data.flexSkillReadyAt=0
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.broadcasts.at(-1)?.data.mode,'remove')
   onFlexBlockDestroyed(f.socket,{a:[3,3],revision:1})
   f.socket.data.flexSkillReadyAt=0
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.broadcasts.at(-1)?.data.mode,'place')
   assert.equal(f.broadcasts.at(-1)?.data.revision,3)
 })
@@ -109,12 +109,12 @@ test('não pode editar parede I nem atravessar a borda',()=>{
   f.socket.data.playerX=65
   f.socket.data.playerY=73
   f.socket.data.flexFacing='R'
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.events.at(-1)?.data.reason,'blocked')
   f.socket.data.playerX=17
   f.socket.data.playerY=9
   f.socket.data.flexFacing='L'
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.events.at(-1)?.data.reason,'blocked')
   assert.equal(f.broadcasts.length,0)
 })
@@ -124,12 +124,12 @@ test('não coloca bloco sobre adversário ou próprio jogador',()=>{
   f.socket.data.flexFacing='L' // célula [3,1], vazia
   f.other.data.playerX=33
   f.other.data.playerY=57
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.events.at(-1)?.data.reason,'occupied')
   assert.equal(f.socket.data.flexSkillReadyAt,0)
   f.other.data.playerX=209
   f.other.data.playerY=169
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.broadcasts.at(-1)?.data.mode,'place')
   assert.equal(flexTargetOverlapsPlayer(3,1,33,57),true)
 })
@@ -138,15 +138,15 @@ test('não coloca bloco sobre bomba conhecida pelo servidor',()=>{
   const f=setup('bomb')
   f.socket.data.flexFacing='L'
   onFlexBombPlaced(f.socket,'bomb-1',[3,1])
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.events.at(-1)?.data.reason,'occupied')
   assert.equal(f.broadcasts.length,0)
 })
 
 test('repetições durante recarga são rejeitadas sem nova edição',()=>{
   const f=setup('cooldown')
-  onFlexEdit(f.io,f.socket)
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.broadcasts.length,1)
   assert.equal(f.events.at(-1)?.data.reason,'cooldown')
   assert.ok(f.events.at(-1)?.data.remainingMs>0)
@@ -163,7 +163,7 @@ test('recusa pedidos de sprites rivais, mortos, atordoados ou desconectados',()=
   ]
   for(const mutate of scenarios){
     mutate()
-    onFlexEdit(f.io,f.socket)
+    onFlexEdit(f.io,f.socket,{expected:'remove'})
     assert.equal(f.events.at(-1)?.data.reason,'unavailable')
   }
   assert.equal(f.broadcasts.length,0)
@@ -172,14 +172,22 @@ test('recusa pedidos de sprites rivais, mortos, atordoados ou desconectados',()=
 test('a edição só inicia quando todos estão prontos e reinicia a cada rodada',()=>{
   const f=setup('ready')
   f.other.data.backtrackRoundReady=false
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.events.at(-1)?.data.reason,'unavailable')
   f.other.data.backtrackRoundReady=true
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.broadcasts.length,1)
   initializeFlexBoard(f.roomId,makeState())
   f.socket.data.flexSkillReadyAt=0
-  onFlexEdit(f.io,f.socket)
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
   assert.equal(f.broadcasts.length,2)
   assert.equal(f.broadcasts.at(-1)?.data.revision,1)
+})
+
+test('estado desatualizado do terreno não consome a habilidade',()=>{
+  const f=setup('stale')
+  onFlexEdit(f.io,f.socket,{expected:'place'})
+  assert.equal(f.events.at(-1)?.data.reason,'blocked')
+  assert.equal(f.socket.data.flexSkillReadyAt,0)
+  assert.equal(f.broadcasts.length,0)
 })

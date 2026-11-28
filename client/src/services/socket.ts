@@ -9,8 +9,8 @@ export function setMovementEpoch(epoch:number):void {
   movementEpoch=Number.isSafeInteger(epoch)&&epoch>=0?epoch:0
 }
 
-export function emitFlexEditRequest():void {
-  socket.emit('flex_edit_request')
+export function emitFlexEditRequest(expected:'place'|'remove'):void {
+  socket.emit('flex_edit_request',{expected})
 }
 export function emitFlexTerrainDestroyed(a:[number,number],revision:number):void {
   socket.emit('flex_terrain_destroyed',{a,revision})

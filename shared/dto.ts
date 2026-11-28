@@ -204,6 +204,16 @@ export interface NullifyBlockDTO {
   a : [number, number] // block axes
 }
 
+// Um item realmente coletado (validado pela grade do servidor) é
+// replicado UMA vez para cada Adriano vivo, sem reemitir eventos de coleta.
+export interface AdrianoCacheShareDTO {
+  roomId: string
+  collector: number
+  sequence: number
+  b: 1|2|3|4|5|6|7|8
+  mutation: 'normal'|'buff'
+}
+
 export interface FlexEditRequestDTO {
   expected: 'place'|'remove'
 }

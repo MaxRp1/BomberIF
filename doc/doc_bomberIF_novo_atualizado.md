@@ -2,7 +2,7 @@
 
 ## Recurso em validação — Flex: Editar Terreno (28/11/2026)
 
-**Estado:** implementado na branch `feat/flex-blocos-criar-remover-2026-11-28`, baseada no trabalho de Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Não mesclado à main**; a validação real em dois navegadores, os builds completos e a regressão do conjunto de habilidades ainda estão pendentes.
+**Estado:** implementado no [PR #20](https://github.com/MaxRp1/BomberIF/pull/20), branch `feat/flex-blocos-criar-remover-2026-11-28`, aberto em rascunho contra a branch de Joselice (PR #19), que preserva Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Não mesclado à main**; a validação real em dois navegadores, os builds completos e a regressão do conjunto de habilidades ainda estão pendentes.
 
 ### Regra e balanceamento
 

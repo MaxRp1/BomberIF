@@ -1,5 +1,89 @@
 # Estudo Técnico - BomberIF
 
+## Recurso em validação — Adriano: Cache Compartilhado (28/11/2026)
+
+**Estado:** implementação na branch `feat/adriano-cache-compartilhado-2026-11-28`, derivada da branch de Flex (PR #20), que incorpora Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Ainda não está na `main` e precisa de build integral e teste multiplayer.**
+
+### Identidade e funcionamento
+
+Adriano é o **sprite 1**, professor de **Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados**. A habilidade exclusiva **Cache Compartilhado** é **passiva**, funciona continuamente durante a partida enquanto Adriano estiver vivo, não exige tecla, botão, proximidade ou tempo de recarga.
+
+Quando **qualquer jogador vivo da mesma sala** coleta um power-up positivo revelado, todo Adriano vivo da partida recebe **uma cópia do benefício do item**. O coletor original recebe o item normalmente; se ele próprio for Adriano, não recebe sua própria cópia uma segunda vez. É possível haver vários Adrianos na mesma partida, que recebem a cópia da mesma coleta simultaneamente. As cópias **não geram novas coletas nem outros eventos de compartilhamento**. Se não houver Adriano no lobby, as coletas originais continuam normais.
+
+### Tabela de power-ups replicados
+
+| Power-up | Efeito recebido pelo Cache |
+|---|---|
+| **Bomba Extra (1)** | +1 bomba disponível, acumulativo. |
+| **Função Linear (2)** | Bônus normal +1 raio, ou +3 cumulativo quando houver mutação buff no Laboratório. |
+| **Troca de Dados (3)** | Capacidade de carregar/arremessar bombas; a variante positiva permite apanhar bombas adversárias, preservando buff prévio mais forte. |
+| **Chute (4)** | Habilita o chute; no buff, preserva a variante positiva do Laboratório. |
+| **Sinal Bom (5)** | Fora do Lab ou normal: +0,1 de velocidade com o limite normal do jogo; mutação buff: acumula o percentual positivo de Ping, ativado ao colocar bomba. |
+| **Sinal Ruim (6)** | **Somente** a mutação positiva Download Turbo: ganho progressivo de até +70% durante movimentação. A versão normal, que diminui velocidade, não é copiada. |
+| **Firewall (7)** | Normal: atravessamento durante 6s. Buff: também imunidade a explosões; cópia normal nunca enfraquece o Firewall buff ainda ativo. |
+| **Grafo (8)** | **Somente** buff: +50% de velocidade por 10s, **sem inverter controles**. A inversão normal é negativa e não é copiada. |
+| **IHM (9)** | Não é replicado, mesmo na mutação buff, porque é uma ação eliminatória instantânea, não um atributo positivo acumulável do jogador. |
+
+**Vírus:** nenhuma mutação `virus` é replicada, independentemente do power-up. As durações e limites normais dos efeitos temporários continuam valendo. O Cache não copia habilidades exclusivas dos demais personagens, não revive jogadores, não reverte mortes ou explosões, não devolve recursos perdidos e não cria imunidade contra penalidades futuras.
+
+### Protocolo de rede e segurança
+
+1. O servidor inicializa `gameStage` na rodada e mantém, na grade já usada pelo Flex, **o ID e a mutação do power-up oculto**. Ao destruir o bloco original (por bomba ou Flex), conserva a informação no item revelado (`t:'B'`). Os blocos criados pelo Flex permanecem sem power-up.
+2. A coleta continua sendo iniciada por `emitNullifyBlock({a})` do cliente que encostou no item. O backend **confere** sala, prontidão, vida, posição do socket, coordenadas válidas e presença de um power-up realmente revelado. Só a primeira coleta válida transforma `B` em `null`; tentativas duplicadas, falsas, distantes ou anteriores à revelação não geram Cache.
+3. Se `cachePositivePickup` classificar o item como benefício compartilhável, o servidor emite um único `adriano_cache_share` com `roomId`, índice real de quem coletou, sequência por sala, ID do item e modalidade `normal`/`buff` escolhida no começo da partida. O cliente não pode escolher o bônus, a polaridade ou o índice do coletor.
+4. Cada navegador mantém um conjunto de sequências já recebidas para a rodada, evitando repetir a aplicação da mesma coleta. Apenas o **Adriano local** aplica o benefício aos seus atributos; as réplicas remotas exibem uma animação curta. A aplicação não chama `emitNullifyBlock`, não remove novo item do mapa e não dispara nova cadeia de Cache.
+5. O efeito visual `CACHE +` usa pixels claros por cerca de **1,1s** no sprite dos Adrianos que receberam a melhoria.
+
+**Limitação já existente na arquitetura:** as colisões e explosões ainda são simuladas parcialmente pelos navegadores. O servidor mantém registro de terreno a partir de mensagens de destruição; em condições de latência extrema, a sequência de revelação/coleta exige teste real com dois ou mais clientes. Este sistema não equivale a uma física integralmente autoritativa. A coleta normal continua sendo aplicada localmente antes da confirmação de rede, como no sistema original; o Cache, ao contrário, só é aplicado após a confirmação do servidor.
+
+### Arquivos alterados
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `shared/adrianoCache.ts` | Sprite 1, classificação positiva de power-ups por mapa e mutação, exclusões de efeitos negativos/eliminatórios. |
+| `shared/dto.ts` | Contrato `AdrianoCacheShareDTO` para envio validado e sequenciado pelo servidor. |
+| `server/src/flex.ts` | Preserva ID/mutação do bônus revelado, valida proximidade do coletor, rejeita coletas duplicadas e incrementa sequência. |
+| `server/src/game.ts` | Encaminha coletas válidas e emite `adriano_cache_share` uma única vez para a sala. |
+| `server/src/factory.ts` | Inicialização do estágio da rodada no socket para classificação autoritativa dos itens. |
+| `client/src/game/util/adrianoCache.ts` | Aplica o benefício sem gerar coletas, respeitando regras de cada bônus, e desenha indicador visual. |
+| `client/src/game/entities/player.ts` | Identificação do Adriano e atributos de visualização/contagem, reinicializados a cada rodada. |
+| `client/src/game/components/canvas/index.tsx` | Ouve evento compartilhado, descarta repetidos, aplica somente ao proprietário e exibe o feedback para todos. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Exibe a passiva do Adriano no seletor. |
+| `server/test/adrianoCache.test.ts`, `server/package.json` | Regressões da classificação e autorização de coleta, comando `yarn test:adriano`. |
+| `client/src/game/util/adrianoCache.test.ts` | Regressões Jest do efeito local, não duplicação e preservação de buffs. |
+| `server/test/flex.test.ts` | Adapta cenários do Flex para nova validação real da proximidade na coleta. |
+| `GDD_BomberIF_Final` | Atualização da ficha do Adriano (seção 5) e contexto narrativo (seção 4). |
+
+### Validação isolada realizada
+
+- **8/8 testes do servidor** com o handler real de `onNullifyBlock`, a grade de itens, o Socket.IO simulado e cobertura de coletas positivas, vírus, Grafo, Sinal Ruim, IHM, índices e duplicações. Para carregar o módulo `game.ts` no ambiente isolado, o módulo de ranking foi substituído por um *stub de teste* — esse resultado **não substitui** a integração real do backend.
+- **13/13 testes de regressão do Flex** aprovados com validação de contato físico atualizada.
+- **7/7 verificações isoladas do módulo do cliente** passaram (bomba, alcance, não repetição da própria coleta, Ping, Download Turbo, Grafo, Firewall, Troca de Dados e Chute). Os testes Jest adicionados ainda precisam ser executados pelo projeto.
+- **11 módulos TS/TSX** analisados por `typescript.transpileModule`, sem erros de sintaxe. **Tipagem estrita** dos módulos compartilhados `shared/adrianoCache.ts`, `shared/dto.ts`, `shared/virus.ts` e `shared/constants.ts` aprovada.
+
+**Ainda não executado:** `yarn typecheck` com a árvore completa, builds integrais cliente/servidor, testes Jest em CRA nem partida real com vários clientes. Não realizar merge na `main` sem essas verificações.
+
+```bash
+git fetch origin
+git switch --track origin/feat/adriano-cache-compartilhado-2026-11-28
+cd server
+yarn test:adriano
+yarn test:flex
+yarn test:joselice
+yarn test:backtracking
+yarn test:arthur
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+CI=true yarn test --watchAll=false --runInBand adrianoCache.test.ts
+yarn build
+```
+
+**Testes manuais prioritários:** (a) Adriano parado em um canto e adversário recolhendo bomba e alcance no canto oposto; (b) dois Adrianos e mais um jogador, todos recebendo exatamente uma cópia; (c) Adriano coletando ele mesmo sem dobrar o ganho; (d) bônus do Laboratório — Função Linear +3, Ping positivo, Download Turbo, Firewall buff e Grafo buff sem inversão; (e) vírus, Grafo e Sinal Ruim normais, e IHM, que não podem gerar bônus indevidos; (f) Flex destruindo um bloco com item, que só ativa Cache **quando alguém recolher**; (g) nova rodada, latência e reconexão.
+
+---
+
 ## Recurso em validação — Flex: Editar Terreno (28/11/2026)
 
 **Estado:** implementado no [PR #20](https://github.com/MaxRp1/BomberIF/pull/20), branch `feat/flex-blocos-criar-remover-2026-11-28`, aberto em rascunho contra a branch de Joselice (PR #19), que preserva Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Não mesclado à main**; a validação real em dois navegadores, os builds completos e a regressão do conjunto de habilidades ainda estão pendentes.

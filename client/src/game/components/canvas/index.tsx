@@ -354,6 +354,34 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }
 
+  // Joselice pode usar a habilidade enquanto está atordoada.
+  // A cura só é aplicada depois do evento confirmado pelo servidor.
+  function onJoseliceCleanseApply(dto:JoseliceCleanseApplyDTO) {
+    if (!state || finishedRef.current || dto?.roomId!==roomIdRef.current ||
+        !Number.isInteger(dto.p) || typeof dto.cooldownMs!=='number') return
+    const player=state.players.players[dto.p]
+    if (!player?.active || !player.isJoselice || player.spriteId!==JOSELICE_SPRITE_ID) return
+    player.applyJoseliceCleanse(dto.cooldownMs)
+    if (dto.p===myself) {
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setStunRemaining(0)
+      setCleanseStatus('RECURSO DEFERIDO')
+    }
+  }
+
+  function onJoseliceCleanseReject(dto:JoseliceCleanseRejectDTO) {
+    const player=state?.players.myself
+    if (!player?.isJoselice || !player.active) return
+    player.cleansePending=false
+    const now=Date.now()
+    if (dto.reason==='cooldown' && typeof dto.remainingMs==='number') {
+      player.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    }
+    player.cleanseNotice=dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+    player.cleanseNoticeUntil=now+1500
+    setCleanseStatus(player.cleanseNotice)
+  }
+
   // O disparo só é criado quando o servidor confirmar a habilidade.
   function onStunShot (dto: StunShotDTO) {
     if (!state || state.entities.has(dto.i)) return

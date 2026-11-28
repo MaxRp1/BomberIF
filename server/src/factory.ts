@@ -79,7 +79,10 @@ export function startGameFactory (
   const historyStartedAt=Date.now()
   for (const socketId of playerIds) {
     const player=io.sockets.sockets.get(socketId) as Socket|undefined
-    if (player) initializeBacktrackingForSocket(player,state,historyStartedAt)
+    if (player) {
+      player.data.gameStage=state.stage
+      initializeBacktrackingForSocket(player,state,historyStartedAt)
+    }
   }
 
   // Inicializa o acompanhamento de vitórias da rodada

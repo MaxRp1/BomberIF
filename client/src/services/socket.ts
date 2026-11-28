@@ -9,6 +9,10 @@ export function setMovementEpoch(epoch:number):void {
   movementEpoch=Number.isSafeInteger(epoch)&&epoch>=0?epoch:0
 }
 
+export function emitJoseliceCleanseRequest():void {
+  socket.emit('joselice_cleanse_request')
+}
+
 export function emitBacktrackRequest():void {
   socket.emit('backtrack_request')
 }

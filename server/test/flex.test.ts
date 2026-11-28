@@ -13,6 +13,19 @@ function makeState():GameStateDTO {
   blocks[2][2]={t:'D',x:48,y:48}
   return {blast:0,bomb:0,bonus:0,stage:0,slowFloors:[],blocks}
 }
+// O servidor agora confere contato com o item antes de validá-lo.
+// Esta função simula chegar até o bônus, coletá-lo e voltar à
+// posição inicial para continuar testando a habilidade de Flex.
+function pickup(f:ReturnType<typeof setup>,axes:[number,number]) {
+  const x=f.socket.data.playerX,y=f.socket.data.playerY
+  f.socket.data.playerX=(axes[1]+1)*16
+  f.socket.data.playerY=(axes[0]+1)*16-7
+  const received=onFlexBonusPicked(f.socket,axes)
+  f.socket.data.playerX=x
+  f.socket.data.playerY=y
+  return received
+}
+
 function setup(name:string){
   const roomId='flex-'+name
   const events:{event:string;data:any}[]=[]
@@ -78,7 +91,7 @@ test('o servidor remove o destrutível e revela o power-up existente',()=>{
 test('após coletar bônus, cria um bloco normal sem item e com revisão incrementada',()=>{
   const f=setup('pickup')
   onFlexEdit(f.io,f.socket,{expected:'remove'})
-  onFlexBonusPicked(f.socket,[3,3])
+  pickup(f,[3,3])
   f.socket.data.flexSkillReadyAt=0
   onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.broadcasts.length,2)
@@ -90,7 +103,7 @@ test('após coletar bônus, cria um bloco normal sem item e com revisão increme
 test('destruição por explosão e revisões antigas não apagam bloco novo',()=>{
   const f=setup('revisions')
   onFlexBlockDestroyed(f.socket,{a:[3,3],revision:0})
-  onFlexBonusPicked(f.socket,[3,3])
+  pickup(f,[3,3])
   onFlexEdit(f.io,f.socket,{expected:'place'})
   assert.equal(f.broadcasts.at(-1)?.data.mode,'place')
   onFlexBlockDestroyed(f.socket,{a:[3,3],revision:0})

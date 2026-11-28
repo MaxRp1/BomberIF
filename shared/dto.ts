@@ -6,6 +6,7 @@ export interface BlockDTO {
   t  : 'D'|'I'         // block type: destructible or indestructible
   x  : number          // block x position
   y  : number          // block y position
+  flexVersion ?: number // edição de terreno: revisão para evitar confirmação atrasada
 }
 
 export interface CallAnswerDTO {
@@ -201,6 +202,23 @@ export interface MoveDTO {
 
 export interface NullifyBlockDTO {
   a : [number, number] // block axes
+}
+
+export interface FlexTerrainDestroyedDTO {
+  a: [number,number]
+  revision: number
+}
+export interface FlexEditApplyDTO {
+  roomId: string
+  p: number
+  a: [number,number]
+  mode: 'place'|'remove'
+  revision: number
+  cooldownMs: number
+}
+export interface FlexEditRejectDTO {
+  reason: 'unavailable'|'blocked'|'occupied'|'cooldown'
+  remainingMs?: number
 }
 
 export interface PlaceBombDTO {

@@ -4,7 +4,8 @@ import { FRANK_SPRITE_ID, OVERCLOCK_DETONATION_MULTIPLIER, STUN_COOLDOWN_MS } fr
 import { VALKENEDY_SPRITE_ID } from '#/backtracking'
 import { JOSELICE_SPRITE_ID } from '#/joselice'
 import { FLEX_SPRITE_ID, flexBlockDTO } from '#/flex'
-import { BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
+import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
+import { AdrianoCacheShareDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory } from '~/game/entities/block'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
 import { EntitiesFactory } from '~/game/entities/factory'
@@ -24,6 +25,7 @@ import { renderArthurHiddenBonuses } from '~/game/util/arthurVision'
 import { drawBacktrackFlash, isBacktrackDestinationSafe } from '~/game/util/backtracking'
 import { drawJoseliceCleanse } from '~/game/util/joseliceVisual'
 import { drawFlexEdits } from '~/game/util/flex'
+import { applyAdrianoCache, CACHE_FLASH_DURATION_MS, drawAdrianoCache } from '~/game/util/adrianoCache'
 import { RankingPanel, RankingToggle } from './rankingStyle'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
@@ -72,6 +74,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const readyRef = useRef(0)
+  const cacheEventsSeenRef = useRef<Set<number>>(new Set())
   const roomIdRef = useRef('')
   const finishedRef = useRef(false)
   const assetsReadyRef = useRef(false)
@@ -155,6 +158,7 @@ function render () {
     drawBacktrackFlash(context,state,Date.now())
     drawJoseliceCleanse(context,state,Date.now())
     drawFlexEdits(context,state,Date.now())
+    drawAdrianoCache(context,state,Date.now())
   }
 }
 
@@ -162,6 +166,7 @@ function startGame (dto:StartGameDTO) {
   socket.off('start_game', startGame)
 
   roomIdRef.current = dto.roomId
+  cacheEventsSeenRef.current.clear()
   setMovementEpoch(0)
   finishedRef.current = false
   readyRef.current = 0
@@ -310,6 +315,26 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
 
   function onNullifyBlock (dto:NullifyBlockDTO) {
     state?.blocks.destroyBlock(dto.a)
+  }
+
+  // O servidor anuncia a coleta positiva APENAS uma vez; a cópia
+  // não coleta o item nem gera um novo aviso (sem recursão).
+  function onAdrianoCacheShare(dto:AdrianoCacheShareDTO) {
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
+       !Number.isSafeInteger(dto.sequence)||dto.sequence<=0||
+       cacheEventsSeenRef.current.has(dto.sequence))return
+    cacheEventsSeenRef.current.add(dto.sequence)
+    const now=Date.now()
+    for(const p of state.players.players) {
+      if(!p.active||p.spriteId!==ADRIANO_SPRITE_ID||p.index===dto.collector)continue
+      if(p.myself){
+        applyAdrianoCache(state,dto)
+      } else {
+        // Apenas o brilho precisa ser replicado nas cópias remotas;
+        // o efeito real é aplicado na instância proprietária.
+        p.cacheFlashUntil=now+CACHE_FLASH_DURATION_MS
+      }
+    }
   }
 
   // O servidor oferece a posição histórica; o próprio cliente confere
@@ -531,6 +556,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('hb', onHoldBomb)
     socket.on('fb', onFlingBomb)
     socket.on('nb', onNullifyBlock)
+    socket.on('adriano_cache_share', onAdrianoCacheShare)
     socket.on('kl', onKill)
     socket.on('ihm_result', onIhmResult)
     socket.on('frank_life_used', onFrankLifeUsed)
@@ -556,6 +582,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('hb', onHoldBomb)
       socket.off('fb', onFlingBomb)
       socket.off('nb', onNullifyBlock)
+      socket.off('adriano_cache_share', onAdrianoCacheShare)
       socket.off('kl', onKill)
       socket.off('ihm_result', onIhmResult)
       socket.off('frank_life_used', onFrankLifeUsed)

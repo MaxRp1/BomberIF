@@ -721,7 +721,7 @@ function useFlexSkill(this:Player,state?:GameState) {
   this.flexRequestedAt=now
   this.flexNotice='EDITANDO TERRENO'
   this.flexNoticeUntil=now+1800
-  emitFlexEditRequest()
+  emitFlexEditRequest(target.mode)
 }
 
 // Não permitir disparo local nem cooldown especulativo: a autorização

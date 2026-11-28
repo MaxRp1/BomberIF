@@ -7,10 +7,12 @@ import type { Socket } from '~/extends'
 // O BomberIF ainda simula explosões no navegador. As mensagens de
 // conclusão da destruição atualizam a cópia do tabuleiro no servidor;
 // uma revisão evita que destruições atrasadas apaguem blocos recém-criados.
-type Cell=BlockDTO|{t:'B'}|null
+export interface RevealedBonus { t:'B'; b:NonNullable<BlockDTO['b']>; mutation?:BlockDTO['mutation'] }
+type Cell=BlockDTO|RevealedBonus|null
 interface Board {
   cells:Cell[][]
   revision:number[][]
+  cacheSequence:number
   bombs:Map<string,{row:number;column:number;until:number}>
 }
 const boards=new Map<string,Board>()
@@ -22,6 +24,7 @@ export function initializeFlexBoard(roomId:string,state:GameStateDTO) {
   boards.set(roomId,{
     cells:state.blocks.map(row=>row.map(block=>block?{...block}:null)),
     revision:state.blocks.map(row=>row.map(()=>0)),
+    cacheSequence:0,
     bombs:new Map()
   })
 }
@@ -38,15 +41,22 @@ export function onFlexBlockDestroyed(socket:Socket,dto:FlexTerrainDestroyedDTO):
   if (board.revision[row][column]!==dto.revision) return
   const current=board.cells[row][column]
   if (current?.t!=='D') return
-  board.cells[row][column]=current.b?{t:'B'}:null
+  board.cells[row][column]=current.b?{t:'B',b:current.b,mutation:current.mutation}:null
 }
-export function onFlexBonusPicked(socket:Socket,a:unknown):void {
+export function onFlexBonusPicked(socket:Socket,a:unknown):{bonus:RevealedBonus;sequence:number}|null {
   const roomId=socket.data.roomId
   const board=boards.get(roomId)
-  if(!board||!socket.rooms.has(roomId)||!Array.isArray(a)||a.length!==2||
-     !validAxes(board,a[0],a[1])) return
+  if(!board||!socket.connected||!socket.rooms.has(roomId)||
+     socket.data.alive!==true||socket.data.backtrackRoundReady!==true||
+     !Number.isInteger(socket.data.index)||!Array.isArray(a)||a.length!==2||
+     !validAxes(board,a[0],a[1])) return null
   const [row,column]=a
-  if (board.cells[row][column]?.t==='B') board.cells[row][column]=null
+  if(!flexTargetOverlapsPlayer(row,column,socket.data.playerX,socket.data.playerY))
+    return null
+  const current=board.cells[row][column]
+  if(current?.t!=='B')return null
+  board.cells[row][column]=null
+  return {bonus:current,sequence:++board.cacheSequence}
 }
 
 export function onFlexBombPlaced(socket:Socket,id:unknown,a:unknown):void {
@@ -100,7 +110,8 @@ export function onFlexEdit(io:Server,socket:Socket,dto:FlexEditRequestDTO):void 
     }
   }
   const revision=++board.revision[row][column]
-  if(mode==='remove')board.cells[row][column]=current?.t==='D'&&current.b?{t:'B'}:null
+  if(mode==='remove')board.cells[row][column]=current?.t==='D'&&current.b?
+    {t:'B',b:current.b,mutation:current.mutation}:null
   else board.cells[row][column]=flexBlockDTO(row,column,revision)
   socket.data.flexSkillReadyAt=now+FLEX_EDIT_COOLDOWN_MS
   const applied:FlexEditApplyDTO={

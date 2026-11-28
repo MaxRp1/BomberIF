@@ -1,5 +1,73 @@
 # Estudo Técnico - BomberIF
 
+## Recurso em validação — Flex: Editar Terreno (28/11/2026)
+
+**Estado:** implementado na branch `feat/flex-blocos-criar-remover-2026-11-28`, baseada no trabalho de Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Não mesclado à main**; a validação real em dois navegadores, os builds completos e a regressão do conjunto de habilidades ainda estão pendentes.
+
+### Regra e balanceamento
+
+- **Personagem:** Flex, aluno de BSI, **sprite 3**, com habilidade ativa **Editar Terreno**. Uma adaptação de uma das ideias previamente consideradas para o personagem Rian, sem alterar o próprio Rian.
+- **Comando:** tecla **E**, botão **LB/L1** ou botão **EDITAR** no HUD. Atua exclusivamente na **casa ortogonal imediatamente à frente**, conforme a última direção para a qual o personagem olhou; não atinge diagonais nem outras casas.
+- **Bloco destrutível (D):** remove imediatamente e revela o power-up original, caso exista. Não cria itens nem altera polaridade das mutações no Laboratório.
+- **Casa vazia:** cria um **bloco destrutível comum, sem power-up**. O bloco é desenhado e destruído por bombas exatamente como os blocos originais.
+- **Bloqueios:** paredes indestrutíveis, bônus soltos, bombas ativas, qualquer jogador ocupando a casa (inclusive Flex), limite do tabuleiro, bloco já sendo destruído localmente, morte ou atordoamento. Nenhum item é gasto se a alteração é negada.
+- **Recarga inicial proposta:** **15 segundos** (`FLEX_EDIT_COOLDOWN_MS=15000`), iniciados **somente após aprovação do servidor**. O usuário não informou recarga; trata-se de um valor inicial para avaliar durante os testes multiplayer. Usar a habilidade sobre uma casa inválida não consome a recarga.
+- **Feedback visual:** realce pixelado verde na criação, âmbar na remoção, por aproximadamente 650ms, exibido por todos os participantes; HUD informa recarga, bloqueio ou resultado. As alterações duram até uma nova edição, explosão ou término da rodada.
+
+### Rede e sincronização
+
+1. O cliente verifica a casa diante de Flex, a ocupação local por jogadores/bombas e se o bloco está se desfazendo; envia `flex_edit_request` com **apenas a ação esperada** (`place` ou `remove`), sem coordenadas.
+2. O servidor calcula a casa real usando a posição recebida da conexão do Flex e a direção validada no último `mv`. Valida sprite 3, vida, sala, todos prontos, stun, cooldown, tabuleiro, tipo de célula, ação esperada, posições dos jogadores e bombas recentemente posicionadas. Rejeita inconsistência entre o cliente e o tabuleiro **sem gastar recarga**.
+3. Ao aprovar, atualiza o tabuleiro compartilhado e envia `flex_edit_apply` para **todos os clientes da sala**, incluindo o tipo de operação, célula, revisão e tempo de recarga. Os clientes atualizam o bloco e a animação, de modo que uma parede criada ou removida valha para todos.
+4. Como as explosões de BomberIF ainda são simuladas em cada navegador, `flex_terrain_destroyed` comunica ao servidor o fim da animação de um bloco. Cada célula possui um número de revisão: **destruições de versões antigas não apagam blocos novos**. O evento `nb` original continua informando a coleta do power-up revelado.
+5. A identificação/posição de bombas é atualmente baseada nos eventos `pb`, com uma janela conservadora de 4 segundos (em bombas arremessadas, os navegadores fazem a validação física mais precisa). Isso não equivale a um servidor completamente autoritativo de física; testar especificamente corridas de eventos e bombas móveis.
+6. O estado é reconstruído no começo de cada rodada e removido ao esvaziar a sala. Não altera o sorteio de mapas, a composição dos power-ups nem as regras de explosão, exceto a presença de novos obstáculos destrutíveis.
+
+### Arquivos
+
+| Arquivo | Alteração |
+|---|---|
+| `shared/flex.ts` | Sprite, recarga, cálculo exato da casa à frente, validação por tipo de bloco, cálculo da hitbox e DTO do bloco criado. |
+| `shared/dto.ts` | `FlexEditRequestDTO`, `FlexEditApplyDTO`, `FlexEditRejectDTO`, `FlexTerrainDestroyedDTO` e revisão opcional em `BlockDTO`. |
+| `server/src/flex.ts` | Tabuleiro da sala, revisões, rastreio de bombas recentes, edição aprovada pelo servidor e rejeições seguras. |
+| `server/src/factory.ts`, `server/src/game.ts`, `server/src/ioListener.ts`, `server/src/manager.ts` | Inicialização e limpeza, última direção, coleta de bônus, posição de bombas e eventos Socket.IO. |
+| `client/src/game/entities/player.ts`, `client/src/game/entities/gamepad.ts` | Uso de E/LB/L1, pré-validação no cliente, debounce, pendências e cooldown. |
+| `client/src/game/entities/block.ts` | Bloco criado com a renderização/destruição original; notificação da destruição com revisão. |
+| `client/src/game/util/flex.ts` | Validação de jogadores e bombas na casa de destino, efeito pixel art. |
+| `client/src/game/components/canvas/index.tsx`, `client/src/services/socket.ts` | Broadcast aplicado a toda a sala, recarga e feedback visual. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome/habilidade do Flex (sprite 3) e descrição das áreas lecionadas por Adriano (sprite 1). |
+| `server/test/flex.test.ts`, `server/package.json` | Testes de regras e servidor; script `yarn test:flex`. |
+| `GDD_BomberIF_Final` | Ficha do Flex, disciplinas do professor Adriano e contexto das habilidades. |
+
+### Validação e comandos
+
+**Executado isoladamente, com o código real da branch:** **13/13 testes** de regras e servidor passaram via Node/ts-node, cobrindo direção, ações, blocos com itens, revisões, jogador/bomba ocupando a casa, cooldown, autorização e round reset. A verificação sintática dos 14 arquivos TS/TSX alterados passou. A tipagem estrita de `shared/flex.ts`, `shared/dto.ts` e `shared/constants.ts` passou. **Nenhum build integral nem partida multiplayer foi executado**.
+
+```bash
+git fetch origin
+git switch --track origin/feat/flex-blocos-criar-remover-2026-11-28
+cd server
+yarn test:flex
+yarn test:joselice
+yarn test:backtracking
+yarn test:arthur
+yarn test:lab-intro
+yarn test:stun
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+yarn build
+```
+
+**Teste manual essencial:** com Flex e outro personagem em dois navegadores, apontar para bloco D com item oculto, usar E e conferir que o mesmo item aparece nos dois. Em seguida remover/colocar na mesma casa, colocar bloco com outro jogador adjacente (deve falhar se houver sobreposição), testar bomba parada/lançada, parede I, borda, bloco durante explosão e bombardeio de mensagens. Confirmar 15s de cooldown, bloqueio em stun, sincronização da colisão para os dois jogadores e reset ao iniciar nova rodada.
+
+### Dados acadêmicos de personagens
+
+**Adriano:** professor de Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados; perfil e ficha devem usar essa informação, sem atribuir habilidade não implementada.
+
+---
+
 ## Recurso em validação — Joselice: Recurso Deferido (28/11/2026)
 
 **Estado:** implementado no [PR #19](https://github.com/MaxRp1/BomberIF/pull/19), branch `feat/joselice-recurso-deferido-15s-2026-11-28`, em rascunho contra `feat/valkenedy-backtracking-3s-2026-11-28` (PR #18), que por sua vez preserva a introdução do Laboratório e a passiva de Arthur (PR #16). **Ainda não integrado à `main`; testes completos de build e partidas multiplayer são pendentes.**

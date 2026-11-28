@@ -41,7 +41,7 @@
 
 ### Validação e comandos
 
-**Executado isoladamente, com o código real da branch:** **13/13 testes** de regras e servidor passaram via Node/ts-node, cobrindo direção, ações, blocos com itens, revisões, jogador/bomba ocupando a casa, cooldown, autorização e round reset. A verificação sintática dos 14 arquivos TS/TSX alterados passou. A tipagem estrita de `shared/flex.ts`, `shared/dto.ts` e `shared/constants.ts` passou. **Nenhum build integral nem partida multiplayer foi executado**.
+**Executado isoladamente, com o código real da branch:** **13/13 testes** de regras e servidor passaram via Node/ts-node, cobrindo direção, ações, blocos com itens, revisões, jogador/bomba ocupando a casa, cooldown, autorização e round reset. Além disso, **8/8 verificações isoladas da pré-validação do cliente** passaram, incluindo bloco destrutível, parede, bônus, bloco em destruição, jogador sobre a casa e bomba. A verificação sintática dos 14 arquivos TS/TSX alterados passou. A tipagem estrita de `shared/flex.ts`, `shared/dto.ts` e `shared/constants.ts` passou. **Nenhum build integral nem partida multiplayer foi executado**.
 
 ```bash
 git fetch origin

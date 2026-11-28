@@ -10,6 +10,7 @@ import { generateId } from '~/util'
 import { registerDeparture } from '~/ranking'
 import { clearStunShotsForSocket } from '~/stun'
 import { clearBacktrackingForSocket } from '~/backtracking'
+import { clearFlexBoard } from '~/flex'
 
 export function setUser (io:Server, socket:Socket, user:UserDTO) {
   if (typeof user.nick !== 'string' || user.nick.length < NICK.MIN || user.nick.length > NICK.MAX) {
@@ -147,11 +148,16 @@ export function onReady (io:Server, socket:Socket) {
 }
 
 export function onDisconnect (io:Server, socket:Socket) {
+  const departingRoom=socket.data.roomId
   clearStunShotsForSocket(socket.id)
   clearBacktrackingForSocket(socket)
   socket.data.alive = false
   registerDeparture(io, socket)
   updateRoomQueue(socket)
+  // Descarta o tabuleiro quando a sala fica sem rodada competitiva.
+  if (departingRoom && (io.sockets.adapter.rooms.get(departingRoom)?.size ?? 0)<=1) {
+    clearFlexBoard(departingRoom)
+  }
   const dto = updateLobbyFactory(io, socket.data.lobbyId)
   if (dto) {
     const dis:DisconnectedDTO = {socketId:socket.id}

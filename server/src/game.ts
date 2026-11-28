@@ -6,6 +6,8 @@ import { Socket } from '~/extends'
 import { claimIhmPickup, registerDefeat } from '~/ranking'
 import { backtrackingMoveEpochAllowed, clearBacktrackingForSocket, trackBacktrackingMove } from '~/backtracking'
 import { onFlexBombPlaced, onFlexBonusPicked } from '~/flex'
+import { cachePositivePickup } from '#/adrianoCache'
+import type { AdrianoCacheShareDTO } from '#/dto'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
@@ -97,8 +99,24 @@ export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
 
 export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
   if (!dto || !Array.isArray(dto.a) || dto.a.length!==2) return
-  onFlexBonusPicked(socket,dto.a)
-  io.to(socket.data.roomId).emit('nb', dto)
+  // O servidor só aceita a coleta de um bônus realmente REVELADO,
+  // ainda presente no mapa, e próximo do próprio jogador que solicitou.
+  const picked=onFlexBonusPicked(socket,dto.a)
+  if(!picked)return
+  const roomId=socket.data.roomId
+  io.to(roomId).emit('nb',dto)
+
+  const positive=cachePositivePickup(
+    picked.bonus.b,socket.data.gameStage,picked.bonus.mutation
+  )
+  if(!positive)return
+  const share:AdrianoCacheShareDTO={
+    roomId,collector:socket.data.index,sequence:picked.sequence,
+    b:positive.b,mutation:positive.mutation
+  }
+  // Broadcast único: vários Adrianos recebem, mas o coletor não
+  // aplica duas vezes o próprio item; cópias nunca geram outro 'nb'.
+  io.to(roomId).emit('adriano_cache_share',share)
 }
 
 // A variante do IHM e o alvo da morte são decididos exclusivamente

@@ -1,0 +1,110 @@
+import type { Server } from 'socket.io'
+import type { BlockDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlexTerrainDestroyedDTO, GameStateDTO } from '#/dto'
+import { FLEX_EDIT_COOLDOWN_MS, FLEX_SPRITE_ID, flexBlockDTO, flexEditForCell, flexFrontCell, flexTargetOverlapsPlayer } from '#/flex'
+import type { SIDES } from '#/dto'
+import type { Socket } from '~/extends'
+
+// O BomberIF ainda simula explosões no navegador. As mensagens de
+// conclusão da destruição atualizam a cópia do tabuleiro no servidor;
+// uma revisão evita que destruições atrasadas apaguem blocos recém-criados.
+type Cell=BlockDTO|{t:'B'}|null
+interface Board {
+  cells:Cell[][]
+  revision:number[][]
+  bombs:Map<string,{row:number;column:number;until:number}>
+}
+const boards=new Map<string,Board>()
+function validAxes(board:Board,row:number,column:number):boolean {
+  return Number.isInteger(row)&&Number.isInteger(column)&&row>=0&&
+    row<board.cells.length&&column>=0&&column<board.cells[row].length
+}
+export function initializeFlexBoard(roomId:string,state:GameStateDTO) {
+  boards.set(roomId,{
+    cells:state.blocks.map(row=>row.map(block=>block?{...block}:null)),
+    revision:state.blocks.map(row=>row.map(()=>0)),
+    bombs:new Map()
+  })
+}
+export function clearFlexBoard(roomId:string) {boards.delete(roomId)}
+
+export function onFlexBlockDestroyed(socket:Socket,dto:FlexTerrainDestroyedDTO):void {
+  const roomId=socket.data.roomId
+  const board=boards.get(roomId)
+  if (!board || !socket.rooms.has(roomId) || socket.data.backtrackRoundReady!==true) return
+  const a=dto?.a
+  if (!Array.isArray(a)||a.length!==2||!validAxes(board,a[0],a[1])||
+      !Number.isInteger(dto.revision)) return
+  const [row,column]=a
+  if (board.revision[row][column]!==dto.revision) return
+  const current=board.cells[row][column]
+  if (current?.t!=='D') return
+  board.cells[row][column]=current.b?{t:'B'}:null
+}
+export function onFlexBonusPicked(socket:Socket,a:unknown):void {
+  const roomId=socket.data.roomId
+  const board=boards.get(roomId)
+  if(!board||!socket.rooms.has(roomId)||!Array.isArray(a)||a.length!==2||
+     !validAxes(board,a[0],a[1])) return
+  const [row,column]=a
+  if (board.cells[row][column]?.t==='B') board.cells[row][column]=null
+}
+
+export function onFlexBombPlaced(socket:Socket,id:unknown,a:unknown):void {
+  const board=boards.get(socket.data.roomId)
+  if(!board||!socket.rooms.has(socket.data.roomId)||!socket.data.alive||
+     typeof id!=='string'||!id||!Array.isArray(a)||a.length!==2||
+     !validAxes(board,a[0],a[1])) return
+  board.bombs.set(id,{row:a[0],column:a[1],until:Date.now()+4000})
+}
+
+function reject(socket:Socket,reason:FlexEditRejectDTO['reason'],remainingMs?:number) {
+  const dto:FlexEditRejectDTO={reason}
+  if(remainingMs!==undefined)dto.remainingMs=Math.max(0,remainingMs)
+  socket.emit('flex_edit_reject',dto)
+}
+
+export function onFlexEdit(io:Server,socket:Socket):void {
+  const roomId=socket.data.roomId,now=Date.now()
+  const room=io.sockets.adapter.rooms.get(roomId)
+  const board=boards.get(roomId)
+  if(!board||!room||!room.has(socket.id)||!socket.connected||
+     !socket.rooms.has(roomId)||socket.data.spriteId!==FLEX_SPRITE_ID||
+     socket.data.alive!==true||socket.data.backtrackRoundReady!==true||
+     (socket.data.stunnedUntil??0)>now||!Number.isInteger(socket.data.index)||
+     Array.from(room).some(id=>(io.sockets.sockets.get(id) as Socket|undefined)?.data.backtrackRoundReady!==true)) {
+    return reject(socket,'unavailable')
+  }
+  const readyAt=socket.data.flexSkillReadyAt??0
+  if(now<readyAt) return reject(socket,'cooldown',readyAt-now)
+  const side=socket.data.flexFacing as SIDES|undefined
+  const target=flexFrontCell(socket.data.playerX,socket.data.playerY,side??'D')
+  if(!target||!validAxes(board,target.row,target.column))return reject(socket,'blocked')
+  const {row,column}=target
+  const current=board.cells[row][column]
+  const mode=flexEditForCell(current?.t??null)
+  if(!mode)return reject(socket,'blocked')
+  if(mode==='place') {
+    // Colisão por hitbox, inclusive no próprio Flex; impede aprisionar
+    // jogadores com um bloco criado no meio do personagem.
+    for(const id of room){
+      const player=io.sockets.sockets.get(id) as Socket|undefined
+      if(!player||player.data.alive!==true)continue
+      if(flexTargetOverlapsPlayer(row,column,player.data.playerX,player.data.playerY)) {
+        return reject(socket,'occupied')
+      }
+    }
+    for(const [id,bomb] of board.bombs) {
+      if(bomb.until<=now){board.bombs.delete(id);continue}
+      if(bomb.row===row&&bomb.column===column)return reject(socket,'occupied')
+    }
+  }
+  const revision=++board.revision[row][column]
+  if(mode==='remove')board.cells[row][column]=current?.t==='D'&&current.b?{t:'B'}:null
+  else board.cells[row][column]=flexBlockDTO(row,column,revision)
+  socket.data.flexSkillReadyAt=now+FLEX_EDIT_COOLDOWN_MS
+  const dto:FlexEditApplyDTO={
+    roomId,p:socket.data.index,a:[row,column],mode,revision,
+    cooldownMs:FLEX_EDIT_COOLDOWN_MS
+  }
+  io.to(roomId).emit('flex_edit_apply',dto)
+}

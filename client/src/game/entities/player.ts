@@ -1,6 +1,8 @@
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
 import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
 import { JOSELICE_CLEANSE_FLASH_MS, JOSELICE_SPRITE_ID, cleanseAllPenalties } from '#/joselice'
+import { FLEX_SPRITE_ID, FlexEditMode } from '#/flex'
+import { flexLocalTarget } from '~/game/util/flex'
 import { BacktrackApplyDTO, MoveDTO, PlayerDTO, SIDES } from '#/dto'
 import { LABORATORY_STAGE, LINEAR_NOTICE_DURATION_MS, PING_FIRST_PICKUP_PERCENT, PING_NEXT_PICKUP_PERCENT, LinearMutation, PingEffectState, SignalMotion, activatePingOnBombPlaced, applyGraphPickup, applyPingPickup, canPickUpBomb, carrySpeedMultiplier, effectiveBombReach, firewallExplosionImmune, initialPingEffect, initialSignalMotion, graphControlsInverted, graphHeldMovement, graphSpeedMultiplier, pingSpeedMultiplier, reachAfterFling, resetPingUpgrades, signalPickupMode, stunVisualAt, updateSignalMotion } from '#/virus'
 import { animate, AnimControl } from '~/game/animations/animation'
@@ -12,7 +14,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitBacktrackRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitStunFire } from '~/services/socket'
+import { emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitStunFire } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -46,6 +48,14 @@ export interface Player {
   isMamedes         : boolean
   isValkenedy       : boolean
   isJoselice        : boolean
+  isFlex            : boolean
+  flexPending       : boolean
+  flexRequestedAt   : number
+  flexFlashUntil    : number
+  flexFlashAxes     : [number,number]
+  flexFlashMode     : FlexEditMode|null
+  flexNotice        : string
+  flexNoticeUntil   : number
   cleansePending    : boolean
   cleanseRequestedAt: number
   cleanseFlashUntil : number
@@ -131,7 +141,7 @@ export interface Player {
   applyPingBonus       : (stage:number, mutation:LinearMutation|undefined) => void
   handleBomb           : (state:GameState) => void
   useStunSkill        : () => void
-  useCharacterSkill  : () => void
+  useCharacterSkill  : (state?:GameState) => void
   applyJoseliceCleanse: (cooldownMs:number) => void
   applyBacktrack     : (dto:BacktrackApplyDTO) => void
   applyStun           : (durationMs?:number, effect?:'mamedes'|'dizzy') => void
@@ -175,6 +185,14 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isMamedes: props.sprite === MAMEDES_SPRITE_ID,
     isValkenedy: props.sprite === VALKENEDY_SPRITE_ID,
     isJoselice: props.sprite === JOSELICE_SPRITE_ID,
+    isFlex: props.sprite === FLEX_SPRITE_ID,
+    flexPending:false,
+    flexRequestedAt:0,
+    flexFlashUntil:0,
+    flexFlashAxes:[-1,-1],
+    flexFlashMode:null,
+    flexNotice:'',
+    flexNoticeUntil:0,
     cleansePending:false,
     cleanseRequestedAt:0,
     cleanseFlashUntil:0,
@@ -335,7 +353,7 @@ function keydownListener (this:Player, event:KeyboardEvent, state:GameState) {
   const key = event.key.toUpperCase()
   // Joselice é a ÚNICA personagem que pode usar a habilidade mesmo
   // atordoada; o tratamento de E deve ocorrer antes do bloqueio geral.
-  if (key === 'E' && !event.repeat) this.useCharacterSkill()
+  if (key === 'E' && !event.repeat) this.useCharacterSkill(state)
   if (Date.now() < this.stunnedUntil) return
   if (key === ' ') this.isSpaceHeld = true
   if (this.moveKeys[key]) {
@@ -427,6 +445,11 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
+  if (this.myself && this.flexPending && now-this.flexRequestedAt>2500) {
+    this.flexPending=false
+    this.flexNotice='SEM RESPOSTA'
+    this.flexNoticeUntil=now+1400
+  }
   if (this.myself && this.cleansePending && now - this.cleanseRequestedAt > 2500) {
     this.cleansePending=false
     this.cleanseNotice='SEM RESPOSTA'
@@ -658,8 +681,9 @@ function handleBomb (this:Player, state:GameState) {
 }
 
 // Roteador da ação especial: preserva o Mamedes e adiciona Valkenedy.
-function useCharacterSkill(this:Player) {
+function useCharacterSkill(this:Player,state?:GameState) {
   if (this.isMamedes) return this.useStunSkill()
+  if (this.isFlex) return useFlexSkill.call(this,state)
   if (this.isJoselice) return useJoseliceSkill.call(this)
   if (!this.isValkenedy || !this.myself || !this.active) return
   const now=Date.now()
@@ -677,6 +701,27 @@ function useCharacterSkill(this:Player) {
   this.backtrackNoticeUntil=now+2500
   this.refreshMovement()
   emitBacktrackRequest()
+}
+
+// Flex transforma uma única casa em sua frente, nunca atualiza o terreno
+// por conta própria. Outros clientes enxergam a alteração após o broadcast.
+function useFlexSkill(this:Player,state?:GameState) {
+  if(!this.isFlex||!this.myself||!this.active||!state)return
+  const now=Date.now()
+  if(now<this.stunnedUntil||now<this.skillReadyAt||this.flexPending)return
+  if(now-this.lastSkillRequestAt<250)return
+  const target=flexLocalTarget(state,this)
+  if(!target){
+    this.flexNotice='POSIÇÃO BLOQUEADA'
+    this.flexNoticeUntil=now+1500
+    return
+  }
+  this.lastSkillRequestAt=now
+  this.flexPending=true
+  this.flexRequestedAt=now
+  this.flexNotice='EDITANDO TERRENO'
+  this.flexNoticeUntil=now+1800
+  emitFlexEditRequest()
 }
 
 // Não permitir disparo local nem cooldown especulativo: a autorização
@@ -899,6 +944,10 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.gamepadDirection = null
   this.backtrackPending=false
   this.cleansePending=false
+  this.flexPending=false
+  this.flexNotice=''
+  this.flexNoticeUntil=0
+  this.flexFlashUntil=0
   this.cleanseNotice=''
   this.cleanseNoticeUntil=0
   this.cleanseFlashUntil=0

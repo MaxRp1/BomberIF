@@ -3,6 +3,7 @@ import { onFlingBomb, onFrankLifeUsed, onHoldBomb, onIhmPickup, onKickImpact, on
 import { changeLobby, createLobby, exitPairing, joinRoom, onDisconnect, onReady, selectCharacter, sendToLobby, setLobbyReady, setUser } from '~/manager'
 import { onStunFire, onStunHit } from '~/stun'
 import { onBacktrackCancel, onBacktrackConfirm, onBacktrackRequest } from '~/backtracking'
+import { onJoseliceCleanse } from '~/joselice'
 
 export default function ioListener (io:Server) {
 
@@ -46,6 +47,7 @@ export default function ioListener (io:Server) {
     socket.on('backtrack_request', () => onBacktrackRequest(io,socket))
     socket.on('backtrack_confirm', dto => onBacktrackConfirm(io,socket,dto))
     socket.on('backtrack_cancel', dto => onBacktrackCancel(socket,dto))
+    socket.on('joselice_cleanse_request', () => onJoseliceCleanse(io,socket))
 
   })
 

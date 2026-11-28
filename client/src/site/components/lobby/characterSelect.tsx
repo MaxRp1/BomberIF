@@ -10,7 +10,7 @@ import {
 } from './characterSelectStyle'
 
 const LABELS: Record<number, { name: string; ability: string }> = {
-  1: { name: 'Adriano', ability: 'Professor de Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados. Habilidade exclusiva em planejamento.' },
+  1: { name: 'Adriano', ability: 'Cache Compartilhado (passiva): copia automaticamente os power-ups positivos coletados por TODOS os jogadores da sala, inclusive buffs do Laboratório. Sem recarga e sem copiar vírus.' },
   3: { name: 'Flex', ability: 'Editar Terreno: remove um bloco destrutível ou cria um bloco na casa vazia à frente. Recarga de 15 segundos (E / LB / L1).' },
   6: { name: 'Joselice', ability: 'Recurso Deferido: remove todas as penalidades ativas, inclusive atordoamento, com recarga de 15 segundos (E / LB / L1).' },
   0: { name: 'Valkenedy', ability: 'Backtracking: retorna à posição de 3 segundos atrás, até 4 casas, com recarga de 20 segundos (E / LB / L1). Não desfaz bombas ou itens.' },

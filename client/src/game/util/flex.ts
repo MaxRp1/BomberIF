@@ -1,4 +1,4 @@
-import { FLEX_EDIT_COOLDOWN_MS, FlexEditMode, flexEditForCell, flexFrontCell, flexTargetOverlapsPlayer } from '#/flex'
+import { FlexEditMode, flexFrontCell, flexTargetOverlapsPlayer } from '#/flex'
 import type { Player } from '~/game/entities/player'
 import type { GameState } from '~/game/entities/state'
 
@@ -10,9 +10,7 @@ export function flexLocalTarget(state:GameState,player:Player):
   if(!target)return null
   const {row,column}=target
   const cell=state.blocks.blocks[row]?.[column]
-  const mode=flexEditForCell(cell?.t==='D'||cell?.t==='I'||cell?.t==='B'?' '+cell.t as any:null)
-  // O tipo O (bomba) também é sempre bloqueado. A checagem explícita
-  // mantém a regra clara mesmo com bombas remotas fora da grade local.
+  // Blocos indestrutíveis, bombas e bônus ocupam a célula.
   const action=cell===null?'place':cell?.t==='D'&&!cell.destroying?'remove':null
   if(!action)return null
   if(action==='place'){
@@ -20,7 +18,7 @@ export function flexLocalTarget(state:GameState,player:Player):
       if(other.active&&flexTargetOverlapsPlayer(row,column,other.x,other.y))return null
     }
     for(const entity of state.entities.entities.values()){
-      const bomb=entity as any
+      const bomb=entity as {armed?:boolean;getAxes?:()=>[number,number]}
       if(bomb.armed===true&&typeof bomb.getAxes==='function'){
         const [br,bc]=bomb.getAxes() as [number,number]
         if(br===row&&bc===column)return null

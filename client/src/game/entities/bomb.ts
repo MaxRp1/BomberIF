@@ -12,7 +12,7 @@ import { playFlingSound } from '~/game/sound/fling'
 import { playKickSound } from '~/game/sound/kick'
 import { Assets } from '~/game/util/assets'
 import { isColliding, isCollidingForced, stopPlayer } from '~/game/util/collision'
-import { emitKickImpact, emitMoveBomb } from '~/services/socket'
+import { emitKickImpact, emitMoveBomb, emitRianBombResolved } from '~/services/socket'
 
 interface BombProps {
   axes: [number, number]
@@ -118,6 +118,9 @@ function detonate (this:Bomb, state:GameState) {
   // Pode explodir por timer OU por cascata. Garante execução única em ambos.
   if (!this.armed) return
   this.armed = false
+  // Só o navegador de quem colocou esta bomba confirma seu término
+  // ao servidor, inclusive por explosão em cadeia.
+  if(this.player?.myself)emitRianBombResolved(this.id)
   this.detonated = true
   // Uma bomba pode explodir pelo timer enquanto ainda desliza.
   // Não continuar movendo a animação nem recolocar uma bomba já detonada

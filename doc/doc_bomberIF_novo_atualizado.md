@@ -5,7 +5,7 @@
 - O tempo-base acompanha a bomba original. Reinícios já existentes (chute, arremesso, carregamento) reutilizam esse valor, sem novo sorteio; carregamento conserva o multiplicador 2. Vírus de Chute não reinicia o temporizador. Cascatas e impactos de chute buff podem antecipar a explosão; Rian pode remover a bomba. Overclock e bombas comuns mantêm seus tempos.
 - Flex: estendido o prazo mínimo do registro de ocupação da posição inicial para tempo-base + 1 s quando superior a 4 s; preserva o modelo aproximado anterior, que não rastreia perfeitamente bombas em movimento/carregadas.
 - Arquivos: shared/victor.ts, shared/dto.ts, server/src/game.ts, server/src/flex.ts, client/src/game/entities/bomb.ts, player.ts, canvas/index.tsx, characterSelect.tsx, server/test/victor.test.ts, server/package.json.
-- Oito testes de regra adicionados (yarn test:victor). Execução integral, compilação e multiplayer pendentes. As 12 fichas têm habilidades na branch consolidada da PR #22; main permanece intacta.
+- Oito testes de regra aprovados (8/8) com Node/ts-node em ambiente isolado, usando os arquivos shared/victor.ts e server/test/victor.test.ts cujos hashes Git correspondem aos publicados. O script yarn test:victor executa a suíte no ambiente do projeto. Compilação integral, demais suítes e multiplayer pendentes. As 12 fichas têm habilidades na branch consolidada da PR #22; main permanece intacta.
 
 ## Correção de build do cliente — tipagem e resolução dos testes Jest (29/11/2026)
 

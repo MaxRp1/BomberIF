@@ -14,6 +14,7 @@ export interface PlayerDTO {
   alive: boolean
   frankLifeUsed: boolean
   skillReadyAt: number
+  backtrackRoundReady?: boolean
   adrianaRotationUntil?: number
   adrianaReadyAt?: number
   stunnedUntil: number

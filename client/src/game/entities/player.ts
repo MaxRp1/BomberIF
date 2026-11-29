@@ -3,6 +3,7 @@ import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
 import { JOSELICE_CLEANSE_FLASH_MS, JOSELICE_SPRITE_ID, cleanseAllPenalties } from '#/joselice'
 import { FLEX_SPRITE_ID, FlexEditMode } from '#/flex'
 import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
+import { RIAN_SPRITE_ID } from '#/rian'
 import { flexLocalTarget } from '~/game/util/flex'
 import { BacktrackApplyDTO, MoveDTO, PlayerDTO, SIDES } from '#/dto'
 import { LABORATORY_STAGE, LINEAR_NOTICE_DURATION_MS, PING_FIRST_PICKUP_PERCENT, PING_NEXT_PICKUP_PERCENT, LinearMutation, PingEffectState, SignalMotion, activatePingOnBombPlaced, applyGraphPickup, applyPingPickup, canPickUpBomb, carrySpeedMultiplier, effectiveBombReach, firewallExplosionImmune, initialPingEffect, initialSignalMotion, graphControlsInverted, graphHeldMovement, graphSpeedMultiplier, pingSpeedMultiplier, reachAfterFling, resetPingUpgrades, signalPickupMode, stunVisualAt, updateSignalMotion } from '#/virus'
@@ -15,7 +16,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitStunFire } from '~/services/socket'
+import { emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -51,6 +52,12 @@ export interface Player {
   isJoselice        : boolean
   isFlex            : boolean
   isAdriano         : boolean
+  isRian            : boolean
+  rianGcPending     : boolean
+  rianGcRequestedAt : number
+  rianFlashUntil    : number
+  rianNotice        : string
+  rianNoticeUntil   : number
   cacheFlashUntil   : number
   cacheBonusCount   : number
   flexPending       : boolean
@@ -191,6 +198,12 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isJoselice: props.sprite === JOSELICE_SPRITE_ID,
     isFlex: props.sprite === FLEX_SPRITE_ID,
     isAdriano: props.sprite === ADRIANO_SPRITE_ID,
+    isRian: props.sprite === RIAN_SPRITE_ID,
+    rianGcPending:false,
+    rianGcRequestedAt:0,
+    rianFlashUntil:0,
+    rianNotice:'',
+    rianNoticeUntil:0,
     cacheFlashUntil:0,
     cacheBonusCount:0,
     flexPending:false,
@@ -452,6 +465,11 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
+  if(this.myself && this.rianGcPending && now-this.rianGcRequestedAt>2500){
+    this.rianGcPending=false
+    this.rianNotice='SEM RESPOSTA'
+    this.rianNoticeUntil=now+1500
+  }
   if (this.myself && this.flexPending && now-this.flexRequestedAt>2500) {
     this.flexPending=false
     this.flexNotice='SEM RESPOSTA'
@@ -691,6 +709,7 @@ function handleBomb (this:Player, state:GameState) {
 function useCharacterSkill(this:Player,state?:GameState) {
   if (this.isMamedes) return this.useStunSkill()
   if (this.isFlex) return useFlexSkill.call(this,state)
+  if (this.isRian) return useRianGarbageCollector.call(this)
   if (this.isJoselice) return useJoseliceSkill.call(this)
   if (!this.isValkenedy || !this.myself || !this.active) return
   const now=Date.now()
@@ -708,6 +727,20 @@ function useCharacterSkill(this:Player,state?:GameState) {
   this.backtrackNoticeUntil=now+2500
   this.refreshMovement()
   emitBacktrackRequest()
+}
+
+// A limpeza só é autorizada pelo servidor; nada é apagado aqui.
+function useRianGarbageCollector(this:Player){
+  if(!this.isRian||!this.myself||!this.active)return
+  const now=Date.now()
+  if(this.rianGcPending||now<this.stunnedUntil||now<this.skillReadyAt)return
+  if(now-this.lastSkillRequestAt<250)return
+  this.lastSkillRequestAt=now
+  this.rianGcPending=true
+  this.rianGcRequestedAt=now
+  this.rianNotice='VARRENDO MEMÓRIA'
+  this.rianNoticeUntil=now+2500
+  emitRianGcRequest()
 }
 
 // Flex transforma uma única casa em sua frente, nunca atualiza o terreno
@@ -950,6 +983,10 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.heldMoveKeys.clear()
   this.gamepadDirection = null
   this.backtrackPending=false
+  this.rianGcPending=false
+  this.rianFlashUntil=0
+  this.rianNotice=''
+  this.rianNoticeUntil=0
   this.cleansePending=false
   this.flexPending=false
   this.cacheFlashUntil=0

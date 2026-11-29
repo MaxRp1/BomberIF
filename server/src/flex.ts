@@ -29,6 +29,9 @@ export function initializeFlexBoard(roomId:string,state:GameStateDTO) {
   })
 }
 export function clearFlexBoard(roomId:string) {boards.delete(roomId)}
+export function clearFlexBombTracking(roomId:string):void {
+  boards.get(roomId)?.bombs.clear()
+}
 
 export function onFlexBlockDestroyed(socket:Socket,dto:FlexTerrainDestroyedDTO):void {
   const roomId=socket.data.roomId

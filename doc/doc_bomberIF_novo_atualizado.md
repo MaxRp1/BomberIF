@@ -1,3 +1,11 @@
+## Correção da tipagem do estado do servidor (29/11/2026)
+
+- O comando `yarn dev` no Kali falhava com TS2339 em server/src/game.ts, pois PlayerDTO não declarava os atributos das habilidades empilhadas na PR #22.
+- Revisados os acessos a socket.data nos módulos do servidor. Declarados os 13 campos faltantes: gameStage, backtrackPending, backtrackHistory, backtrackWalls, backtrackHolding, backtrackHoldingUntil, backtrackEpoch, backtrackNextToken, backtrackReadyAt, flexFacing, flexSkillReadyAt, joseliceSkillReadyAt e rianGcReadyAt. BacktrackRoundReady e os campos de Adriana já existiam e foram preservados.
+- O estado de rodada usa tipos opcionais porque o socket pode estar no lobby antes de iniciar uma partida. A oferta de retorno usa a interface BacktrackPendingOffer de server/src/dto.ts, compartilhada com backtracking.ts; a direção usa SIDES e o histórico usa BacktrackPoint. Não há cast para any, assinatura de índice permissiva ou desativação da checagem.
+- game.ts verifica se o estágio existe antes de aplicar Cache Compartilhado; coleta normal continua sendo retransmitida. Rodadas válidas recebem gameStage de factory.ts.
+- Sem mudança de mecânica ou GDD. Reexecutar `cd server && yarn typecheck && yarn build` e `yarn dev`; a revisão estática dos campos não substitui o typecheck integral no ambiente com dependências.
+
 ## Recurso em validação — Victor: Rock de Garagem (29/11/2026)
 
 - Victor (aluno de BSI, sprite 5): passiva sem botão ou recarga. Cada nova bomba aceita recebe independentemente um dos tempos-base 1500, 2000, 3000, 4000 ou 4500 ms, com probabilidade de 20% cada e média de 3000 ms. Repetições são permitidas. Não há indicador do tempo sorteado nem mudança visual na bomba, inclusive para Victor.

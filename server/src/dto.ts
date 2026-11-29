@@ -1,3 +1,14 @@
+import type { BacktrackPoint } from '#/backtracking'
+import type { SIDES } from '#/dto'
+
+// Oferta privada do servidor, compartilhada com o módulo de Backtracking.
+export interface BacktrackPendingOffer {
+  token: number
+  at: number
+  roomId: string
+  point: BacktrackPoint
+}
+
 export interface PlayerDTO {
   index     : number
   isPairing : boolean
@@ -14,7 +25,25 @@ export interface PlayerDTO {
   alive: boolean
   frankLifeUsed: boolean
   skillReadyAt: number
+  // Estado de rodada: ainda não existe quando o socket está no lobby.
+  gameStage?: number
+
+  // Valkenedy: histórico, oferta de retorno, geração e recarga.
   backtrackRoundReady?: boolean
+  backtrackPending?: BacktrackPendingOffer | null
+  backtrackHistory?: BacktrackPoint[]
+  backtrackWalls?: {x:number;y:number}[]
+  backtrackHolding?: boolean
+  backtrackHoldingUntil?: number
+  backtrackEpoch?: number
+  backtrackNextToken?: number
+  backtrackReadyAt?: number
+
+  // Flex, Joselice, Rian e Adriana.
+  flexFacing?: SIDES
+  flexSkillReadyAt?: number
+  joseliceSkillReadyAt?: number
+  rianGcReadyAt?: number
   adrianaRotationUntil?: number
   adrianaReadyAt?: number
   stunnedUntil: number

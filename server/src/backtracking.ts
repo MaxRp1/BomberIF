@@ -20,12 +20,7 @@ import type {
 } from '#/dto'
 import type { Socket } from '~/extends'
 
-interface PendingOffer {
-  token: number
-  at: number
-  roomId: string
-  point: BacktrackPoint
-}
+import type { BacktrackPendingOffer as PendingOffer } from '~/dto'
 
 const REASONS = {
   unavailable:'unavailable', no_history:'no_history', too_far:'too_far',

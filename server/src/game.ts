@@ -117,8 +117,12 @@ export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
   const roomId=socket.data.roomId
   io.to(roomId).emit('nb',dto)
 
+  // O estágio é atribuído pelo servidor na criação da rodada.
+  // Não assumir um mapa caso o socket ainda não tenha esse estado.
+  const stage=socket.data.gameStage
+  if(typeof stage!=='number')return
   const positive=cachePositivePickup(
-    picked.bonus.b,socket.data.gameStage,picked.bonus.mutation
+    picked.bonus.b,stage,picked.bonus.mutation
   )
   if(!positive)return
   const share:AdrianoCacheShareDTO={

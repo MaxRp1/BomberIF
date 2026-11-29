@@ -1,3 +1,4 @@
+import { stopFieldRound } from '~/field'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import type { GameStateDTO, LobbyWinsUpdateDTO, RoundResultDTO } from '#/dto'
@@ -86,6 +87,7 @@ export function claimIhmPickup(
 
 // Libera temporizador e dados da rodada. É seguro chamar mais de uma vez.
 export function cancelRankingRound(roomId: string) {
+  stopFieldRound(roomId)
   const round = rounds.get(roomId)
 
   if (round?.finishTimer) clearTimeout(round.finishTimer)

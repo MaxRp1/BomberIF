@@ -28,6 +28,19 @@ export function initializeFlexBoard(roomId:string,state:GameStateDTO) {
     bombs:new Map()
   })
 }
+// O Campo consulta o mesmo terreno acompanhado pelo Flex.
+export function fieldTerrain(roomId:string){
+  return boards.get(roomId)?.cells
+}
+export function destroyFieldTerrain(roomId:string,a:[number,number]):number|null {
+  const board=boards.get(roomId)
+  const [r,c]=a
+  if(!board||!validAxes(board,r,c))return null
+  const cell=board.cells[r][c]
+  if(cell?.t!=='D')return null
+  board.cells[r][c]=cell.b?{t:'B',b:cell.b,mutation:cell.mutation}:null
+  return board.revision[r][c]
+}
 export function clearFlexBoard(roomId:string) {boards.delete(roomId)}
 export function clearFlexBombTracking(roomId:string):void {
   boards.get(roomId)?.bombs.clear()

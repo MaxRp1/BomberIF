@@ -1,3 +1,4 @@
+import { startFieldWhenReady } from '~/field'
 import { Server } from 'socket.io'
 import { ID_LENGTH, NICK, SPRITES } from '#/constants'
 import { CharacterSelectionDTO, DisconnectedDTO, JoinRoomDTO, LobbyReadyDTO, UserDTO } from '#/dto'
@@ -146,6 +147,7 @@ export function onReady (io:Server, socket:Socket) {
   if (!roomId || !socket.rooms.has(roomId) || socket.data.backtrackRoundReady) return
   socket.data.backtrackRoundReady=true
   io.to(roomId).emit('ready')
+  startFieldWhenReady(io,roomId)
 }
 
 export function onDisconnect (io:Server, socket:Socket) {

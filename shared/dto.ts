@@ -204,6 +204,21 @@ export interface NullifyBlockDTO {
   a : [number, number] // block axes
 }
 
+export interface RianGcApplyDTO {
+  roomId: string
+  p: number
+  epoch: number
+  cooldownMs: number
+  bombIds: string[]
+}
+export interface RianGcRejectDTO {
+  reason: 'unavailable'|'cooldown'|'empty'
+  remainingMs?: number
+}
+export interface RianBombRejectDTO {
+  id: string
+}
+
 // Um item realmente coletado (validado pela grade do servidor) é
 // replicado UMA vez para cada Adriano vivo, sem reemitir eventos de coleta.
 export interface AdrianoCacheShareDTO {
@@ -235,6 +250,7 @@ export interface FlexEditRejectDTO {
 }
 
 export interface PlaceBombDTO {
+  gcEpoch ?: number // geração da limpeza de Rian: rejeita PB atrasado
   a : [number, number] // bomb axes
   i : string           // bomb id
   p : number           // player index

@@ -2,7 +2,7 @@
 
 ## Recurso em validação — Rian: Garbage Collector (28/11/2026)
 
-**Estado:** implementado na branch `feat/rian-garbage-collector-25s-2026-11-28`, derivada da branch de Adriano/Cache Compartilhado (PR #21), que mantém Flex (PR #20), Joselice (PR #19), Valkenedy (PR #18), e a introdução do Laboratório + Arthur (PR #16). **Não mesclado à `main`. Testes de build integral e partida multiplayer ainda pendentes.**
+**Estado:** implementado no [PR #22](https://github.com/MaxRp1/BomberIF/pull/22), em rascunho, branch `feat/rian-garbage-collector-25s-2026-11-28`, derivada da branch de Adriano/Cache Compartilhado (PR #21), que mantém Flex (PR #20), Joselice (PR #19), Valkenedy (PR #18), e a introdução do Laboratório + Arthur (PR #16). **Não mesclado à `main`. Testes de build integral e partida multiplayer ainda pendentes.**
 
 ### Regra e balanceamento
 
@@ -46,7 +46,7 @@
 
 ### Verificações realizadas
 
-- **10/10 testes isolados do servidor** passaram: identidade, cooldown, uso sem bombas, limpeza total, pacotes atrasados, propriedade das bombas, stun, sala pronta, reset por rodada e gerações.
+- **11/11 testes isolados do servidor** passaram, incluindo integração com o handler real de colocação de bombas: identidade, cooldown, uso sem bombas, limpeza total, pacotes atrasados, propriedade das bombas, stun, sala pronta, reset por rodada e gerações.
 - **6/6 cenários isolados do cliente** passaram: remoção no chão/movimento/carregamento, reembolso ao dono, idempotência, descarte seletivo de rejeição, preservação de explosões anteriores e entidades não relacionadas. Esses cenários foram executados com um harness que emula as asserções Jest; **o comando Jest real precisa rodar no projeto**.
 - **13/13 testes de regressão do Flex** e **8/8 do Cache Compartilhado do Adriano** passaram com os módulos da branch.
 - **16/16 arquivos TS/TSX** novos ou modificados passaram por validação sintática. `tsc --strict --noEmit` sobre os módulos compartilhados `shared/rian.ts`, `shared/dto.ts`, `shared/virus.ts` e `shared/constants.ts` terminou sem erros.

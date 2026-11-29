@@ -5,6 +5,16 @@ import { SERVER_URL } from '~/constants'
 export const socket = io(SERVER_URL)
 
 let movementEpoch = 0
+let garbageEpoch = 0
+export function setGarbageEpoch(epoch:number):void {
+  if(Number.isSafeInteger(epoch)&&epoch>=0)garbageEpoch=epoch
+}
+export function emitRianGcRequest():void {
+  socket.emit('rian_gc_request')
+}
+export function emitRianBombResolved(id:string):void {
+  socket.emit('rian_bomb_resolved',id)
+}
 export function setMovementEpoch(epoch:number):void {
   movementEpoch=Number.isSafeInteger(epoch)&&epoch>=0?epoch:0
 }
@@ -114,7 +124,7 @@ export function emitNullifyBlock (dto:NullifyBlockDTO) {
 }
 
 export function emitPlaceBomb (dto:PlaceBombDTO) {
-  socket.emit('pb', dto)
+  socket.emit('pb', {...dto,gcEpoch:garbageEpoch})
 }
 
 export function emitReady () {

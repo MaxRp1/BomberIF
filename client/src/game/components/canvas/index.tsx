@@ -846,9 +846,12 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
           (stunRemaining > 0 && !localPlayer.isJoselice) ||
           (localPlayer.isValkenedy && (localPlayer.backtrackPending || !!localPlayer.holding)) ||
           (localPlayer.isJoselice && localPlayer.cleansePending) ||
-          (localPlayer.isFlex && localPlayer.flexPending)}
+          (localPlayer.isFlex && localPlayer.flexPending) ||
+          (localPlayer.isRian && localPlayer.rianGcPending)}
         onClick={() => localPlayer.useCharacterSkill(state)}
-        title={localPlayer.isFlex
+        title={localPlayer.isRian
+          ? 'Garbage Collector: elimina TODAS as bombas ativas sem explosão; 25s de recarga (E ou LB/L1)'
+          : localPlayer.isFlex
           ? 'Editar terreno: remover bloco destrutível ou criar em casa vazia à frente; 15s (E ou LB/L1)'
           : localPlayer.isJoselice
           ? 'Recurso Deferido: remove todas as penalidades, inclusive stun; recarga de 15s (E ou LB/L1)'
@@ -856,14 +859,17 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
             ? 'Backtracking de Valkenedy: retorna até 3s, recarga de 20s (E ou LB/L1)'
             : 'Habilidade de Mamedes: E no teclado ou LB/L1 no controle'}
         aria-label={skillRemaining > 0
-          ? (localPlayer.isFlex?'Editar Terreno':localPlayer.isJoselice?'Recurso Deferido':localPlayer.isValkenedy?'Backtracking':'Raio') +
+          ? (localPlayer.isRian?'Garbage Collector':localPlayer.isFlex?'Editar Terreno':localPlayer.isJoselice?'Recurso Deferido':localPlayer.isValkenedy?'Backtracking':'Raio') +
             ': ' + skillRemaining + ' segundos de recarga'
-          : localPlayer.isFlex ? 'Flex: criar ou remover bloco à frente' :
+          : localPlayer.isRian ? 'Rian: apagar todas as bombas armadas do mapa' :
+            localPlayer.isFlex ? 'Flex: criar ou remover bloco à frente' :
             localPlayer.isJoselice ? 'Remover todas as penalidades da Joselice' :
             localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
       >
-        <strong>{localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
+        <strong>{localPlayer.isRian?'▤ COLETAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
         <span>{skillRemaining > 0 ? skillRemaining + 's' :
+          localPlayer.isRian && localPlayer.rianGcPending ? 'VARRENDO' :
+          localPlayer.isRian && rianStatus ? rianStatus :
           localPlayer.isFlex && localPlayer.flexPending ? 'EDITANDO' :
           localPlayer.isFlex && flexStatus ? flexStatus :
           localPlayer.isJoselice && localPlayer.cleansePending ? 'ANALISANDO' :

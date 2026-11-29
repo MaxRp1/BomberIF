@@ -54,6 +54,7 @@ export function applyFieldImpact(state:GameState,visual:FieldVisual,dto:FieldImp
   if(dto.id<visual.lastId||(dto.id===visual.lastId&&dto.step<=visual.lastStep))return
   if(dto.id>visual.lastId){visual.lastId=dto.id;visual.pushed.clear();visual.warning=undefined}
   visual.lastStep=dto.step
+  if(dto.kind==='roll')visual.flashes=visual.flashes.filter(f=>f.kind!=='roll')
   for(const a of dto.cells)visual.flashes.push({a,until:now+(dto.kind==='rain'?450:FIELD_STEP_MS+100),kind:dto.kind})
   // Destruição confirmada: revela o bônus sem depender de um cliente.
   for(const {a,revision} of dto.destroyed){

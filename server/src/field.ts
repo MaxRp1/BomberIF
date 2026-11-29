@@ -46,7 +46,7 @@ export function startFieldWhenReady(io:Server,roomId:string):void {
   if(peers.length!==round.playerIds.length||peers.some(p=>p.data.backtrackRoundReady!==true))return
   round.startedAt=Date.now()
   later(roomId,round,FIELD_FIRST_WARNING_MS,()=>wave(io,roomId,round))
-  // Apito/aviso de prorrogação em tempos reais desde o ready coletivo.
+  // Aviso visual de prorrogação em tempos reais desde o ready coletivo.
   for(const ms of [FIELD_OVERTIME_MS,90000,120000]){
     later(roomId,round,ms,()=>announcePhase(io,roomId,round))
   }

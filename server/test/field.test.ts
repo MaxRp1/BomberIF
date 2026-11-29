@@ -63,3 +63,122 @@ test('destruição do Campo usa o terreno do Flex, preserva bônus e não destr�
     assert.equal(destroyFieldTerrain('field-test',[-1,0]),null)
   }finally{clearFlexBoard('field-test')}
 })
+
+import type { Server } from 'socket.io'
+import type { Socket } from '../src/extends'
+import { initializeFieldRound,startFieldWhenReady,stopFieldRound } from '../src/field'
+import { beginRankingRound,cancelRankingRound } from '../src/ranking'
+
+function withFieldClock(run:(advance:(ms:number)=>void)=>void){
+  let now=0,seq=0
+  const pending=new Map<number,{at:number;fn:()=>void}>()
+  const oldNow=Date.now,oldRandom=Math.random,oldSet=setTimeout,oldClear=clearTimeout
+  Date.now=()=>now
+  Math.random=()=>0
+  globalThis.setTimeout=((fn:()=>void,ms=0)=>{
+    const id=++seq;pending.set(id,{at:now+ms,fn});return id
+  }) as unknown as typeof setTimeout
+  globalThis.clearTimeout=((id:number)=>{pending.delete(id)}) as unknown as typeof clearTimeout
+  const advance=(ms:number)=>{
+    const end=now+ms
+    while(true){
+      const next=[...pending.entries()].sort((a,b)=>a[1].at-b[1].at)[0]
+      if(!next||next[1].at>end)break
+      now=next[1].at;pending.delete(next[0]);next[1].fn()
+    }
+    now=end
+  }
+  try{run(advance)}finally{
+    Date.now=oldNow;Math.random=oldRandom
+    globalThis.setTimeout=oldSet;globalThis.clearTimeout=oldClear
+  }
+}
+function roundFixture(stage=0){
+  const roomId='field-round',events:{event:string;data:any}[]=[]
+  const makePlayer=(index:number,x:number,y:number)=>({
+    id:'p'+index,connected:true,rooms:new Set([roomId]),
+    data:{roomId,index,alive:true,backtrackRoundReady:false,playerX:x,playerY:y,
+      spriteId:index===0?10:8,frankLifeUsed:false,stunnedUntil:0,nick:'P'+index,wins:0,lobbyId:''}
+  } as unknown as Socket)
+  const a=makePlayer(0,17,9),b=makePlayer(1,209,169)
+  const peers=new Map([[a.id,a],[b.id,b]])
+  const io={sockets:{sockets:peers,adapter:{rooms:new Map([[roomId,new Set(peers.keys())]])}},
+    to:()=>({emit:(event:string,data:any)=>events.push({event,data})})} as unknown as Server
+  const blocks=grid()
+  const state:GameStateDTO={stage,blast:0,bomb:0,bonus:0,slowFloors:[],blocks}
+  initializeFlexBoard(roomId,state)
+  beginRankingRound(roomId,[a.id,b.id],state)
+  initializeFieldRound(roomId,stage,[a.id,b.id])
+  const ready=()=>{a.data.backtrackRoundReady=true;b.data.backtrackRoundReady=true;startFieldWhenReady(io,roomId)}
+  const cleanup=()=>{stopFieldRound(roomId);cancelRankingRound(roomId);clearFlexBoard(roomId)}
+  return {a,b,io,roomId,events,ready,cleanup}
+}
+test('somente Campo e somente após ready coletivo; primeiro aviso em 10s',()=>{
+  withFieldClock(advance=>{
+    const f=roundFixture()
+    try{
+      f.a.data.backtrackRoundReady=true
+      startFieldWhenReady(f.io,f.roomId);advance(15000)
+      assert.equal(f.events.length,0)
+      f.ready();f.ready();advance(9999);assert.equal(f.events.length,0)
+      advance(1);assert.equal(f.events.filter(e=>e.event==='field_warning').length,1)
+      advance(1499);assert.equal(f.events.filter(e=>e.event==='field_impact').length,0)
+      advance(1);assert.equal(f.events.filter(e=>e.event==='field_impact').length,1)
+    }finally{f.cleanup()}
+    for(const stage of [1,2]){
+      const other=roundFixture(stage)
+      try{other.ready();advance(130000);assert.equal(other.events.length,0)}finally{other.cleanup()}
+    }
+  })
+})
+test('chuva elimina Frank sem gastar vida extra, confirma antes do resultado e cancela eventos',()=>{
+  withFieldClock(advance=>{
+    const f=roundFixture()
+    try{
+      f.ready();advance(10000)
+      const [r,c]=f.events.find(e=>e.event==='field_warning')!.data.cells[0]
+      f.a.data.playerX=(c+1)*16+1;f.a.data.playerY=r*16+9
+      advance(1500)
+      const result=f.events.find(e=>e.event==='field_impact')!.data
+      assert.deepEqual(result.killed,[0])
+      assert.equal(f.a.data.alive,false);assert.equal(f.a.data.frankLifeUsed,false)
+      advance(400)
+      assert.equal(f.events.find(e=>e.event==='round_result')?.data.outcome,'victory')
+      const count=f.events.length;advance(130000);assert.equal(f.events.length,count)
+    }finally{f.cleanup()}
+  })
+})
+test('bola rasteira alterna após chuva, atordoa uma vez e não mata',()=>{
+  withFieldClock(advance=>{
+    const f=roundFixture()
+    try{
+      f.ready();advance(17000)
+      const warnings=f.events.filter(e=>e.event==='field_warning')
+      assert.deepEqual(warnings.map(e=>e.data.kind),['rain','roll'])
+      const [r,c]=warnings[1].data.cells[0]
+      f.a.data.playerX=(c+1)*16+1;f.a.data.playerY=r*16+9
+      advance(1500)
+      const hit=f.events.find(e=>e.event==='field_impact'&&e.data.kind==='roll')!.data
+      assert.deepEqual(hit.stunned,[0]);assert.deepEqual(hit.killed,[])
+      assert.equal(f.a.data.stunnedUntil,20500);assert.equal(f.a.data.alive,true)
+      const [nr,nc]=warnings[1].data.cells[1]
+      f.a.data.playerX=(nc+1)*16+1;f.a.data.playerY=nr*16+9
+      advance(100)
+      assert.equal(f.events.filter(e=>e.event==='field_impact'&&e.data.stunned.includes(0)).length,1)
+    }finally{f.cleanup()}
+  })
+})
+test('prorrogação anuncia fases e encerramento remove timers pendentes',()=>{
+  withFieldClock(advance=>{
+    const f=roundFixture()
+    try{
+      // Jogadores fora da trajetória dos testes determinísticos para preservar a rodada.
+      f.a.data.playerX=209;f.a.data.playerY=169
+      f.b.data.playerX=209;f.b.data.playerY=153
+      f.ready();advance(120000)
+      assert.deepEqual(f.events.filter(e=>e.event==='field_overtime').map(e=>e.data.level),[1,2,3])
+      cancelRankingRound(f.roomId)
+      const count=f.events.length;advance(100000);assert.equal(f.events.length,count)
+    }finally{f.cleanup()}
+  })
+})

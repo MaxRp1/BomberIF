@@ -14,6 +14,8 @@ export interface PlayerDTO {
   alive: boolean
   frankLifeUsed: boolean
   skillReadyAt: number
+  adrianaRotationUntil?: number
+  adrianaReadyAt?: number
   stunnedUntil: number
   // Autorizações temporárias do chute buff, privadas do servidor.
   pendingKickImpacts?: Set<string>

@@ -1,3 +1,4 @@
+import { ADRIANA_SPRITE_ID, rotationActive } from '#/adriana'
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
 import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
 import { JOSELICE_CLEANSE_FLASH_MS, JOSELICE_SPRITE_ID, cleanseAllPenalties } from '#/joselice'
@@ -16,7 +17,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire } from '~/services/socket'
+import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -53,6 +54,10 @@ export interface Player {
   isFlex            : boolean
   isAdriano         : boolean
   isRian            : boolean
+  isAdriana         : boolean
+  adrianaRotationUntil : number
+  adrianaPending    : boolean
+  adrianaRequestedAt : number
   rianGcPending     : boolean
   rianGcRequestedAt : number
   rianFlashUntil    : number
@@ -199,6 +204,10 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isFlex: props.sprite === FLEX_SPRITE_ID,
     isAdriano: props.sprite === ADRIANO_SPRITE_ID,
     isRian: props.sprite === RIAN_SPRITE_ID,
+    isAdriana: props.sprite === ADRIANA_SPRITE_ID,
+    adrianaRotationUntil:0,
+    adrianaPending:false,
+    adrianaRequestedAt:0,
     rianGcPending:false,
     rianGcRequestedAt:0,
     rianFlashUntil:0,
@@ -465,6 +474,9 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
+  if(this.myself && this.adrianaPending && now-this.adrianaRequestedAt>2500){
+    this.adrianaPending=false
+  }
   if(this.myself && this.rianGcPending && now-this.rianGcRequestedAt>2500){
     this.rianGcPending=false
     this.rianNotice='SEM RESPOSTA'
@@ -709,6 +721,7 @@ function handleBomb (this:Player, state:GameState) {
 function useCharacterSkill(this:Player,state?:GameState) {
   if (this.isMamedes) return this.useStunSkill()
   if (this.isFlex) return useFlexSkill.call(this,state)
+  if (this.isAdriana) return useAdrianaRotation.call(this)
   if (this.isRian) return useRianGarbageCollector.call(this)
   if (this.isJoselice) return useJoseliceSkill.call(this)
   if (!this.isValkenedy || !this.myself || !this.active) return
@@ -727,6 +740,17 @@ function useCharacterSkill(this:Player,state?:GameState) {
   this.backtrackNoticeUntil=now+2500
   this.refreshMovement()
   emitBacktrackRequest()
+}
+
+function useAdrianaRotation(this:Player){
+  if(!this.isAdriana||!this.myself||!this.active)return
+  const now=Date.now()
+  if(this.adrianaPending||now<this.stunnedUntil||now<this.skillReadyAt||
+     now<this.adrianaRotationUntil||now-this.lastSkillRequestAt<250)return
+  this.lastSkillRequestAt=now
+  this.adrianaPending=true
+  this.adrianaRequestedAt=now
+  emitAdrianaRotationRequest()
 }
 
 // A limpeza só é autorizada pelo servidor; nada é apagado aqui.
@@ -870,6 +894,8 @@ function placeBomb (this:Player, state:GameState) {
     axes,
     player     : this,
     playerIndex: this.index,
+    diagonal   : rotationActive(this.spriteId,this.adrianaRotationUntil,Date.now()),
+    rotationConfirmed: !this.isAdriana,
     reach      : effectiveBombReach({
       baseReach: this.bombReach,
       virusUntil: this.linearVirusUntil
@@ -983,6 +1009,8 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.heldMoveKeys.clear()
   this.gamepadDirection = null
   this.backtrackPending=false
+  this.adrianaPending=false
+  this.adrianaRotationUntil=0
   this.rianGcPending=false
   this.rianFlashUntil=0
   this.rianNotice=''

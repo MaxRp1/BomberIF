@@ -1,3 +1,4 @@
+import { diagonalHitsTile, traceDiagonalBlast, RotationTile } from '#/adriana'
 import { BOMB_MOVE, BOMB_SPEED, OVERCLOCK_DETONATION_MULTIPLIER, TILE_SIZE } from '#/constants'
 import { ArmedBombPosition, findChainReactionTargets } from '#/chainReaction'
 import { SIDES } from '#/dto'
@@ -23,6 +24,8 @@ interface BombProps {
   x?: number
   y?: number
   detonationMultiplier?: number
+  diagonal?: boolean
+  rotationConfirmed?: boolean
 }
 
 export interface Bomb {
@@ -33,6 +36,10 @@ export interface Bomb {
   detonated     : boolean
   detonateTime  : number
   directions    : Directions
+  diagonal      : boolean
+  diagonalCells : RotationTile[]
+  rotationConfirmed : boolean
+  rotationDetonationPending : boolean
   finalPosition : number
   flinging      : boolean
   holding       : boolean
@@ -81,6 +88,10 @@ export function BombFactory (props : BombProps) : Bomb {
   bomb.blast = BlastFactory()
   bomb.collidable = false
   bomb.directions = {up:0, right:0, down:0, left:0}
+  bomb.diagonal = props.diagonal === true
+  bomb.diagonalCells = []
+  bomb.rotationConfirmed = props.rotationConfirmed !== false
+  bomb.rotationDetonationPending = false
   bomb.holding = false
   bomb.moving = false
   bomb.kickMode = 'normal'
@@ -117,6 +128,11 @@ function setDetonation (this:Bomb, multiplier=1) {
 function detonate (this:Bomb, state:GameState) {
   // Pode explodir por timer OU por cascata. Garante execução única em ambos.
   if (!this.armed) return
+  // Aguarda a classificação autoritativa do PB, inclusive em cascata.
+  if (!this.rotationConfirmed) {
+    this.rotationDetonationPending=true
+    return
+  }
   this.armed = false
   // Só o navegador de quem colocou esta bomba confirma seu término
   // ao servidor, inclusive por explosão em cadeia.
@@ -148,10 +164,22 @@ function detonate (this:Bomb, state:GameState) {
   // Alcance 0 sai dos quatro loops antes de limpar a casa central.
   // Remover o marcador 'O' do próprio explosivo evita a célula fantasma
   // que fazia holdBomb/flingBomb acessar uma bomba já removida.
-  const center = state.blocks.getBlock([ax, ay])
+  const center = state.blocks.blocks[ax]?.[ay]
   if (center?.t === 'O' && center.id === this.id) {
     state.blocks.destroyBlock([ax, ay])
   }
+  if(this.diagonal){
+    const traced=traceDiagonalBlast(state.blocks.blocks,[ax,ay],this.reach)
+    this.diagonalCells=traced.damage
+    for(const axes of traced.destructible){
+      const block=state.blocks.getBlock(axes)
+      if(block?.t==='D'&&!block.destroying)block.destroy()
+    }
+    for(const axes of traced.damage){
+      const block=state.blocks.getBlock(axes)
+      if(block?.t==='O'||block?.t==='B')state.blocks.destroyBlock(axes)
+    }
+  } else {
   for (let i = ax; i > -1; i--) {
     if (this.directions.up === this.reach) break
     const b = state.blocks.getBlock([i, ay])
@@ -209,6 +237,8 @@ function detonate (this:Bomb, state:GameState) {
     }
   }
 
+  }
+
   // Só após calcular os quatro raios (com todas as paredes ainda no lugar)
   // verifica outras bombas reais da partida. Isso inclui as bombas de
   // adversários, que não precisam existir como blocos 'O' neste cliente.
@@ -226,9 +256,9 @@ function detonate (this:Bomb, state:GameState) {
     })
   }
 
-  const targets = findChainReactionTargets(
-    this.id, [ax, ay], this.directions, armedBombs
-  )
+  const targets = this.diagonal
+    ? armedBombs.filter(b=>b.id!==this.id&&b.armed&&diagonalHitsTile(this.diagonalCells,b.axes)).map(b=>b.id)
+    : findChainReactionTargets(this.id, [ax, ay], this.directions, armedBombs)
 
   // A flag 'armed=false' é aplicada antes da recursão. Mesmo que
   // A -> B -> C -> A, cada bomba explode uma vez, sem loop infinito.
@@ -240,6 +270,10 @@ function detonate (this:Bomb, state:GameState) {
 
 function checkPlayerCollision (this:Bomb, state:GameState) {
   const [px, py] = state.players.myself!.getAxes()
+  if(this.diagonal){
+    if(diagonalHitsTile(this.diagonalCells,[px,py]))state.players.myself!.kill(true,'bomb')
+    return
+  }
   const [ax, ay] = this.getAxes()
   for (let i = this.directions.up - 1; i > -1; i--) {
     if (px === ax - i && py === ay) {
@@ -561,7 +595,7 @@ function tick (this:Bomb, state:GameState) {
   if (this.detonated) {
     this.checkPlayerCollision(state)
   }
-  if (Date.now() > this.removeTime) {
+  if (Date.now() > this.removeTime && this.rotationConfirmed) {
     state.entities.remove(this)
   }
   else if (this.moving) {
@@ -614,6 +648,33 @@ function render (this:Bomb, context:CanvasRenderingContext2D) {
   if (this.armed) {
     const { sx, sy } = animate(this, BOMB)
     context.drawImage(Assets.bombSprite, sx, sy, BOMB.FRAME_WIDTH, BOMB.FRAME_HEIGHT, this.x, this.y, BOMB.FRAME_WIDTH, BOMB.FRAME_HEIGHT)
+    if(this.diagonal){
+      context.save()
+      context.fillStyle='#a9f5ff'
+      for(let i=0;i<5;i++){
+        context.fillRect(Math.round(this.x)+5+i,Math.round(this.y)+5+i,1,1)
+        context.fillRect(Math.round(this.x)+9-i,Math.round(this.y)+5+i,1,1)
+      }
+      context.restore()
+    }
+  }
+  else if(this.diagonal){
+    const cells=this.diagonalCells.length?this.diagonalCells:[this.getAxes()]
+    const remaining=Math.max(0,Math.min(1,(this.removeTime-Date.now())/500))
+    context.save()
+    for(const [r,c] of cells){
+      const x=(c+1)*TILE_SIZE,y=(r+1)*TILE_SIZE
+      context.globalAlpha=0.45+0.55*remaining
+      context.fillStyle='#7660db'
+      context.fillRect(x+1,y+1,14,14)
+      context.fillStyle='#86e5ff'
+      context.fillRect(x+3,y+3,10,10)
+      context.fillStyle='#fff0bd'
+      context.fillRect(x+5,y+5,6,6)
+      context.fillStyle='#ffffff'
+      context.fillRect(x+7,y+7,2,2)
+    }
+    context.restore()
   }
   else {
     this.blast.render(context, this.directions, this.x, this.y)

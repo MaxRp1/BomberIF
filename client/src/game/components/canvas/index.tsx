@@ -1,3 +1,5 @@
+import { ADRIANA_SPRITE_ID } from '#/adriana'
+import type { AdrianaRotationDTO } from '#/dto'
 import { useEffect, useRef, useState } from 'react'
 import { LAB_INTRO_STORAGE_KEY, LabIntroMode, labIntroModeForStage, mayAnnounceRoundReady } from '#/labIntro'
 import { FRANK_SPRITE_ID, OVERCLOCK_DETONATION_MULTIPLIER, STUN_COOLDOWN_MS } from '#/constants'
@@ -93,6 +95,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const [rankingWidth, setRankingWidth] = useState(0)
   const [rankingOpen, setRankingOpen] = useState(false)
   const [skillRemaining, setSkillRemaining] = useState(0)
+  const [rotationRemaining,setRotationRemaining]=useState(0)
   const [stunRemaining, setStunRemaining] = useState(0)
   const [skillActive, setSkillActive] = useState(false)
   const [backtrackStatus, setBacktrackStatus] = useState('')
@@ -164,6 +167,18 @@ function render () {
     drawFlexEdits(context,state,Date.now())
     drawAdrianoCache(context,state,Date.now())
     drawRianGarbage(context,state,Date.now())
+    const now=Date.now()
+    for(const p of state.players.players){
+      if(!p.active||!p.isAdriana||now>=p.adrianaRotationUntil)continue
+      context.save()
+      context.fillStyle='#83eaff'
+      const x=Math.round(p.x),y=Math.round(p.y)
+      for(let i=0;i<5;i++){
+        context.fillRect(x+6+i,y-5+i,1,1)
+        context.fillRect(x+10-i,y-5+i,1,1)
+      }
+      context.restore()
+    }
   }
 }
 
@@ -214,6 +229,7 @@ function startGame (dto:StartGameDTO) {
   setCleanseStatus('')
   setFlexStatus('')
   setRianStatus('')
+  setRotationRemaining(0)
   setStunRemaining(0)
 }
 
@@ -249,8 +265,18 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onPlaceBomb (dto:PlaceBombDTO) {
-    if (dto.p === myself) return
     if (!state) return
+    if (dto.p === myself) {
+      // Corrige o padrão local pelo eco antes de permitir dano.
+      const local=state.players.myself
+      const bomb=state.entities.get(dto.i) as Bomb|undefined
+      if(local?.isAdriana&&bomb?.armed&&!bomb.rotationConfirmed&&bomb.ownerIndex===dto.p){
+        bomb.diagonal=dto.diagonal===true
+        bomb.rotationConfirmed=true
+        if(bomb.rotationDetonationPending||Date.now()>=bomb.detonateTime)bomb.detonate(state)
+      }
+      return
+    }
   
     const owner = state.players.players[dto.p]
   
@@ -259,6 +285,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       id: dto.i,
       playerIndex: dto.p,
       reach: dto.r,
+      diagonal: dto.diagonal===true,
       x: dto.x,
       y: dto.y,
       detonationMultiplier: owner?.hasOverclock ? OVERCLOCK_DETONATION_MULTIPLIER : 1
@@ -392,6 +419,27 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }
 
+  function onAdrianaRotationApply(dto:AdrianaRotationDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const p=state.players.players[dto.p]
+    if(!p?.isAdriana||p.spriteId!==ADRIANA_SPRITE_ID||!p.active)return
+    const now=Date.now()
+    p.adrianaRotationUntil=now+Math.max(0,dto.activeMs)
+    p.skillReadyAt=now+Math.max(0,dto.readyInMs)
+    p.adrianaPending=false
+    if(dto.p===myself){
+      setRotationRemaining(Math.ceil(dto.activeMs/1000))
+      setSkillRemaining(0)
+    }
+  }
+  function onAdrianaRotationReject(dto:AdrianaRotationDTO){
+    const p=state?.players.myself
+    if(!p?.isAdriana||!p.active||!dto||dto.roomId!==roomIdRef.current||dto.p!==p.index)return
+    p.adrianaPending=false
+    const now=Date.now()
+    p.adrianaRotationUntil=now+Math.max(0,dto.activeMs)
+    p.skillReadyAt=now+Math.max(0,dto.readyInMs)
+  }
   // O GC do Rian descarta bombas, mas nunca produz Blast/dano.
   // A geração também impede que um pacote antigo PB recrie uma bomba
   // depois da varredura; só os PBs da nova geração serão aceitos.
@@ -622,6 +670,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('joselice_cleanse_reject', onJoseliceCleanseReject)
     socket.on('flex_edit_apply', onFlexEditApply)
     socket.on('flex_edit_reject', onFlexEditReject)
+    socket.on('adriana_rotation_apply', onAdrianaRotationApply)
+    socket.on('adriana_rotation_reject', onAdrianaRotationReject)
     socket.on('rian_gc_apply', onRianGcApply)
     socket.on('rian_gc_reject', onRianGcReject)
     socket.on('rian_bomb_reject', onRianBombReject)
@@ -651,6 +701,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('joselice_cleanse_reject', onJoseliceCleanseReject)
       socket.off('flex_edit_apply', onFlexEditApply)
       socket.off('flex_edit_reject', onFlexEditReject)
+      socket.off('adriana_rotation_apply', onAdrianaRotationApply)
+      socket.off('adriana_rotation_reject', onAdrianaRotationReject)
       socket.off('rian_gc_apply', onRianGcApply)
       socket.off('rian_gc_reject', onRianGcReject)
       socket.off('rian_bomb_reject', onRianBombReject)
@@ -726,13 +778,15 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
 
     const interval = setInterval(() => {
       const player = state.players.players[myself]
-      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex && !player?.isRian) return
+      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex && !player?.isRian && !player?.isAdriana) return
 
       // Também reflete a morte do personagem, que muta Player fora do React.
       setSkillActive(player.active)
 
       const now = Date.now()
-      setSkillRemaining(Math.ceil(Math.max(0, player.skillReadyAt - now) / 1000))
+      const rotationLeft=player.isAdriana&&player.active?Math.max(0,player.adrianaRotationUntil-now):0
+      setRotationRemaining(Math.ceil(rotationLeft/1000))
+      setSkillRemaining(rotationLeft>0?0:Math.ceil(Math.max(0, player.skillReadyAt - now) / 1000))
       setStunRemaining(Math.ceil(Math.max(0, player.stunnedUntil - now) / 1000))
       if (player.isValkenedy) setBacktrackStatus(now<player.backtrackNoticeUntil?player.backtrackNotice:'')
       if (player.isJoselice) setCleanseStatus(now<player.cleanseNoticeUntil?player.cleanseNotice:'')
@@ -837,7 +891,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   })}
 </RankingPanel>
 
-    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex || localPlayer?.isRian) && (
+    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex || localPlayer?.isRian || localPlayer?.isAdriana) && (
       <SkillButton
         type="button"
         $touch={touchEnabled}
@@ -847,9 +901,12 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
           (localPlayer.isValkenedy && (localPlayer.backtrackPending || !!localPlayer.holding)) ||
           (localPlayer.isJoselice && localPlayer.cleansePending) ||
           (localPlayer.isFlex && localPlayer.flexPending) ||
-          (localPlayer.isRian && localPlayer.rianGcPending)}
+          (localPlayer.isRian && localPlayer.rianGcPending) ||
+          (localPlayer.isAdriana && (rotationRemaining>0 || localPlayer.adrianaPending))}
         onClick={() => localPlayer.useCharacterSkill(state)}
-        title={localPlayer.isRian
+        title={localPlayer.isAdriana
+          ? 'Rotação de Base: bombas diagonais por 8s, depois 15s de recarga (E ou LB/L1)'
+          : localPlayer.isRian
           ? 'Garbage Collector: elimina TODAS as bombas ativas sem explosão; 25s de recarga (E ou LB/L1)'
           : localPlayer.isFlex
           ? 'Editar terreno: remover bloco destrutível ou criar em casa vazia à frente; 15s (E ou LB/L1)'
@@ -858,7 +915,9 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
           : localPlayer.isValkenedy
             ? 'Backtracking de Valkenedy: retorna até 3s, recarga de 20s (E ou LB/L1)'
             : 'Habilidade de Mamedes: E no teclado ou LB/L1 no controle'}
-        aria-label={skillRemaining > 0
+        aria-label={localPlayer.isAdriana
+          ? (rotationRemaining>0 ? 'Rotação ativa: '+rotationRemaining+' segundos' : skillRemaining>0 ? 'Rotação de Base: '+skillRemaining+' segundos de recarga' : 'Ativar Rotação de Base')
+          : skillRemaining > 0
           ? (localPlayer.isRian?'Garbage Collector':localPlayer.isFlex?'Editar Terreno':localPlayer.isJoselice?'Recurso Deferido':localPlayer.isValkenedy?'Backtracking':'Raio') +
             ': ' + skillRemaining + ' segundos de recarga'
           : localPlayer.isRian ? 'Rian: apagar todas as bombas armadas do mapa' :
@@ -866,8 +925,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
             localPlayer.isJoselice ? 'Remover todas as penalidades da Joselice' :
             localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
       >
-        <strong>{localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
-        <span>{skillRemaining > 0 ? skillRemaining + 's' :
+        <strong>{localPlayer.isAdriana?'↗ ROTACIONAR':localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
+        <span>{localPlayer.isAdriana && rotationRemaining>0 ? 'ATIVO '+rotationRemaining+'s' :
+          skillRemaining > 0 ? skillRemaining + 's' :
+          localPlayer.isAdriana && localPlayer.adrianaPending ? 'ATIVANDO' :
           localPlayer.isRian && localPlayer.rianGcPending ? 'VARRENDO' :
           localPlayer.isRian && rianStatus ? rianStatus :
           localPlayer.isFlex && localPlayer.flexPending ? 'EDITANDO' :

@@ -1,3 +1,4 @@
+import { traceDiagonalBlast } from '#/adriana'
 
 import { TILE_SIZE } from '#/constants'
 import { Bomb } from '~/game/entities/bomb'
@@ -79,6 +80,12 @@ export function renderExplosionPreview(
       continue
     }
 
+    if(bomb.diagonal){
+      const traced=traceDiagonalBlast(map,[row,column],bomb.reach)
+      for(const [r,c] of traced.damage)drawPreviewTile(context,r,c)
+      for(const [r,c] of traced.destructible)drawPreviewTile(context,r,c,true)
+      continue
+    }
     // Marca a casa central da bomba.
     drawPreviewTile(context, row, column)
 

@@ -9,6 +9,10 @@ let garbageEpoch = 0
 export function setGarbageEpoch(epoch:number):void {
   if(Number.isSafeInteger(epoch)&&epoch>=0)garbageEpoch=epoch
 }
+export function emitAdrianaRotationRequest():void {
+  socket.emit('adriana_rotation_request')
+}
+
 export function emitRianGcRequest():void {
   socket.emit('rian_gc_request')
 }

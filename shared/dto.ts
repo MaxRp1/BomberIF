@@ -249,7 +249,15 @@ export interface FlexEditRejectDTO {
   remainingMs?: number
 }
 
+export interface AdrianaRotationDTO {
+  roomId: string
+  p: number
+  activeMs: number
+  readyInMs: number
+}
+
 export interface PlaceBombDTO {
+  diagonal ?: boolean // definido pelo servidor ao colocar a bomba
   gcEpoch ?: number // geração da limpeza de Rian: rejeita PB atrasado
   a : [number, number] // bomb axes
   i : string           // bomb id

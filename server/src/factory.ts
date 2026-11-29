@@ -63,6 +63,8 @@ export function startGameFactory (
     p.data.joseliceSkillReadyAt = 0
     p.data.flexSkillReadyAt = 0
     p.data.rianGcReadyAt = 0
+    p.data.adrianaRotationUntil = 0
+    p.data.adrianaReadyAt = 0
     p.data.flexFacing = 'D'
     p.data.stunnedUntil = 0
     p.data.pendingKickImpacts = new Set<string>()

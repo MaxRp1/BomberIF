@@ -7,6 +7,7 @@ import { claimIhmPickup, registerDefeat } from '~/ranking'
 import { backtrackingMoveEpochAllowed, clearBacktrackingForSocket, trackBacktrackingMove } from '~/backtracking'
 import { onFlexBombPlaced, onFlexBonusPicked } from '~/flex'
 import { cachePositivePickup } from '#/adrianoCache'
+import { registerRianBomb } from '~/rian'
 import type { AdrianoCacheShareDTO } from '#/dto'
 
 function isStunned(socket: Socket) {
@@ -30,6 +31,7 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
   if (isStunned(socket)) return
   if (!dto || !Array.isArray(dto.a)) return
+  if (!registerRianBomb(socket,dto)) return
   onFlexBombPlaced(socket,dto.i,dto.a)
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('pb', dto)

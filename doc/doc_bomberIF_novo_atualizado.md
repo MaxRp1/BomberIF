@@ -1,5 +1,79 @@
 # Estudo Técnico - BomberIF
 
+## Recurso em validação — Rian: Garbage Collector (28/11/2026)
+
+**Estado:** implementado na branch `feat/rian-garbage-collector-25s-2026-11-28`, derivada da branch de Adriano/Cache Compartilhado (PR #21), que mantém Flex (PR #20), Joselice (PR #19), Valkenedy (PR #18), e a introdução do Laboratório + Arthur (PR #16). **Não mesclado à `main`. Testes de build integral e partida multiplayer ainda pendentes.**
+
+### Regra e balanceamento
+
+- **Personagem:** Rian (aluno de BSI), **sprite `9.png`**.
+- **Habilidade ativa:** **Garbage Collector**, acionada por **E**, **LB/L1** ou botão pixel art **▤ LIMPAR** do HUD.
+- **Recarga:** **25 segundos** (`RIAN_GC_COOLDOWN_MS=25000`), iniciados somente após a **confirmação do servidor**. Se não houver bombas armadas registradas na sala, o servidor rejeita com `empty`, mostra `SEM BOMBAS` e **não** consome a recarga.
+- **Efeito:** remove **instantaneamente todas as bombas ainda armadas da sala**, inclusive do próprio Rian, **sem detonar**, sem criar explosões, sem causar danos, sem disparar dominós de bombas e sem mexer em blocos, power-ups ou personagens.
+- **Abrange:** bombas colocadas no chão, paradas, **chutadas**, **arremessadas**, movendo-se ou **carregadas** (por qualquer jogador). Bombas que já detonaram e estão exibindo a explosão **não** são revertidas; o GC não apaga `Blast` ativo.
+- **Arsenal:** a capacidade de cada bomba removida volta uma única vez ao seu **dono original** (não ao jogador que a carregava). As flags `holding` e `bombId` de todos os carregadores são liberadas; o marcador de grade `O`, quando existir, também é removido sem produzir `Bonus` nem `Blast`.
+- **Restrição:** Rian não pode usar morto, desconectado, antes da sala estar pronta, sob stun nem durante cooldown. O servidor não recebe alvos ou temporizadores escolhidos pelo cliente. Um botão pressionado durante cooldown não consome novas cargas.
+- **Visual:** varredura pixelada verde com `GC // MEMORIA LIMPA` durante `RIAN_GC_FLASH_MS=900` ms, visível em todas as telas, sem bloquear o jogo.
+
+### Sincronização e proteção de pacotes atrasados
+
+1. `startGameFactory` inicializa um **registro de bombas ativas por sala** (`initializeRianRound`) e zera a recarga de Rian. Cada rodada começa em `gcEpoch=0`. O registro tem o ID de cada bomba e a identidade do socket proprietário.
+2. Toda colocação `pb` transporta `gcEpoch`. O servidor `registerRianBomb` verifica vida, sala, prontidão, unicidade do ID e geração. **Pacotes de colocação com geração anterior a uma coleta de lixo são rejeitados** antes do broadcast, e `rian_bomb_reject` solicita ao dono que descarte a bomba local sem detonar (e receba a capacidade de volta).
+3. O navegador que realmente **colocou** a bomba emite `rian_bomb_resolved` quando sua bomba detona normalmente, inclusive por reação em cadeia. O servidor remove o ID **somente se pertence a esse socket**. A rotina original de explosão, som, dano e dominó permanece intacta para detonações normais.
+4. Após validar a solicitação `rian_gc_request`, o servidor exige pelo menos uma bomba registrada, limpa todos os IDs, incrementa a geração, limpa ocupações temporárias de bombas do Flex, cancela autorizações antigas de impacto do Chute, registra os 25s de cooldown e envia **`rian_gc_apply`** a toda a sala com `roomId`, índice real do Rian, `epoch`, `cooldownMs` e IDs removidos.
+5. Cada navegador atualiza `garbageEpoch` antes de processar novas colocações, descarta **todas as entidades `Bomb` ainda armadas** da própria arena e corrige os estados de carregamento/arsenal/grade. Não chama `Bomb.detonate`. A geração é guardada também no cliente: eventos `rian_gc_apply` repetidos ou antigos não reaplicam a limpeza nem estendem a recarga.
+6. Quando não houver bombas, `rian_gc_reject` envia `empty` e não altera o cooldown. Outros motivos: `unavailable` (não é Rian, morto, stun, sala não pronta) e `cooldown` (retorna `remainingMs`).
+7. O estado da rodada e das bombas é reinicializado ao começar nova partida e liberado quando a sala se esvazia. O registro do servidor acompanha bombas em movimento pelo **ID**, portanto não depende de coordenadas dos chutes/arremessos.
+
+**Limite arquitetural existente:** o servidor registra autorização e vida útil dos explosivos, mas a física e as explosões ainda são parcialmente simuladas nos navegadores. Em alta latência, uma bomba pode ter explodido em um navegador antes de o outro receber a limpeza. O GC **não reverte explosões que já começaram**; o fluxo de geração/rejeição reduz bombas fantasma de colocações atrasadas, mas não substitui física completamente autoritativa. Testar latência e combinações com cascata.
+
+### Arquivos e componentes
+
+| Arquivo | Alteração |
+|---|---|
+| `shared/rian.ts` | Identidade `RIAN_SPRITE_ID=9`, recarga de 25s, duração do efeito e validação pura da geração. |
+| `shared/dto.ts` | `RianGcApplyDTO`, `RianGcRejectDTO`, `RianBombRejectDTO` e geração opcional em `PlaceBombDTO`. |
+| `server/src/rian.ts` | Registro de bombas por sala e dono; validação, recarga, coleta global e rejeição de pacotes tardios. |
+| `server/src/factory.ts`, `server/src/ioListener.ts`, `server/src/manager.ts` | Reset por rodada, inscrição nos eventos e descarte de registro ao sair. |
+| `server/src/game.ts`, `server/src/flex.ts` | Verificação antes de retransmitir `pb` e limpeza de ocupação temporária para a habilidade do Flex. |
+| `client/src/game/entities/bomb.ts` | Notificação de detonação ao servidor, somente do navegador proprietário. |
+| `client/src/game/util/rianGarbage.ts` | Descarte silencioso das bombas, devolução ao dono, remoção de marcação e efeito de varredura. |
+| `client/src/game/entities/player.ts`, `client/src/game/components/canvas/index.tsx` | Acionamento, recebimento/rejeição, cooldown, HUD, desenho e duplicidade por geração. |
+| `client/src/services/socket.ts` | Pedido de GC, notificação de detonação e numeração de geração nas novas bombas. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome e descrição do Rian. |
+| `server/test/rian.test.ts`, `client/src/game/util/rianGarbage.test.ts`, `server/package.json` | Regressões com `yarn test:rian` e testes Jest para descartes seguros. |
+| `GDD_BomberIF_Final` | Ficha de Rian e contexto narrativo atualizados. |
+
+### Verificações realizadas
+
+- **10/10 testes isolados do servidor** passaram: identidade, cooldown, uso sem bombas, limpeza total, pacotes atrasados, propriedade das bombas, stun, sala pronta, reset por rodada e gerações.
+- **6/6 cenários isolados do cliente** passaram: remoção no chão/movimento/carregamento, reembolso ao dono, idempotência, descarte seletivo de rejeição, preservação de explosões anteriores e entidades não relacionadas. Esses cenários foram executados com um harness que emula as asserções Jest; **o comando Jest real precisa rodar no projeto**.
+- **13/13 testes de regressão do Flex** e **8/8 do Cache Compartilhado do Adriano** passaram com os módulos da branch.
+- **16/16 arquivos TS/TSX** novos ou modificados passaram por validação sintática. `tsc --strict --noEmit` sobre os módulos compartilhados `shared/rian.ts`, `shared/dto.ts`, `shared/virus.ts` e `shared/constants.ts` terminou sem erros.
+- **Ainda pendentes:** `yarn typecheck` e `yarn build` completos do servidor, `yarn build` do frontend, Jest via CRA e testes reais em dois ou mais navegadores. **Não fazer merge sem validação integrada.**
+
+```bash
+git fetch origin
+git switch --track origin/feat/rian-garbage-collector-25s-2026-11-28
+cd server
+yarn test:rian
+yarn test:adriano
+yarn test:flex
+yarn test:joselice
+yarn test:backtracking
+yarn test:stun
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+CI=true yarn test --watchAll=false --runInBand rianGarbage.test.ts
+yarn build
+```
+
+**Teste manual obrigatório:** (1) dois ou mais jogadores colocam bombas, Rian remove todas com E; ambas as telas devem ficar vazias, sem blast e com capacidade restaurada a cada dono; (2) um jogador carrega bomba adversária quando o GC é ativado; verificar liberação de `holding` e reembolso somente ao dono original; (3) repetir durante chute, arremesso, dominó e temporizadores do Proença; (4) usar com arena vazia (sem cooldown); (5) tentar repetir antes de 25s, sob stun e após morte; (6) exercer a habilidade Flex logo após a limpeza para garantir que a casa não permaneceu ocupada; (7) testar mensagens de `pb` atrasadas, reinício da rodada e múltiplos Rians na mesma sala.
+
+---
+
 ## Recurso em validação — Adriano: Cache Compartilhado (28/11/2026)
 
 **Estado:** implementado no [PR #21](https://github.com/MaxRp1/BomberIF/pull/21), em rascunho, branch `feat/adriano-cache-compartilhado-2026-11-28`, derivada da branch de Flex (PR #20), que incorpora Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Ainda não está na `main` e precisa de build integral e teste multiplayer.**

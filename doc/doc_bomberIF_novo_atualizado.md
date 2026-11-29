@@ -1,3 +1,11 @@
+## Correção de build do cliente — tipagem e resolução dos testes Jest (29/11/2026)
+
+- No Kali, `yarn build` interrompia a compilação com TS2304: Cannot find name 'jest' em adrianoCache.test.ts; rianGarbage.test.ts e backtracking.test.ts também usam APIs globais de Jest.
+- `client/package.json` declara `@types/jest` 27.5.2 em devDependencies, compatível com a geração Jest 27 do react-scripts 5. Não foram removidos testes, desativadas verificações de tipos nem alteradas dependências de produção.
+- `client/craco.config.js` configura os aliases Jest `~/` (client/src) e `#/` (shared), independentes dos aliases Webpack, para execução das suítes.
+- Atualizar a branch da PR #22, executar `cd client && yarn install` (o lockfile do cliente não é versionado), `yarn build` e `CI=true yarn test --watchAll=false --runInBand`. Build e execução integral pendentes de confirmação no ambiente local.
+- O aviso de TypeScript 5.9.3 não oficialmente suportado pelo ESLint legado e o aviso de licença não são o erro TS2304; versões do TypeScript mantidas nesta correção pontual. Sem mudança de gameplay ou GDD.
+
 ## Recurso em validação — Adriana: Rotação de Base (29/11/2026)
 
 - Adriana (professora de GAAL; sprite 7, confirmado por comparação com as fichas ilustradas do GDD) ativa Rotação de Base com E, LB/L1 ou botão ROTACIONAR. Victor (sprite 5) continua padrão.

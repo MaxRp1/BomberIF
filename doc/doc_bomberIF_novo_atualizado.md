@@ -5,6 +5,7 @@
 - `client/craco.config.js` configura os aliases Jest `~/` (client/src) e `#/` (shared), independentes dos aliases Webpack, para execução das suítes.
 - Atualizar a branch da PR #22, executar `cd client && yarn install` (o lockfile do cliente não é versionado), `yarn build` e `CI=true yarn test --watchAll=false --runInBand`. Build e execução integral pendentes de confirmação no ambiente local.
 - O aviso de TypeScript 5.9.3 não oficialmente suportado pelo ESLint legado e o aviso de licença não são o erro TS2304; versões do TypeScript mantidas nesta correção pontual. Sem mudança de gameplay ou GDD.
+- Após a instalação bem-sucedida no Kali, o commit 0823b4c apresentou SyntaxError no CRACO: a substituição textual anterior interpretou a sequência dólar/apóstrofo dos regex como referência ao sufixo do texto. Restaurada a configuração original de Webpack/devServer e inserido o mapeamento Jest com função que preserva os aliases preexistentes. Validados `node --check`, carregamento do módulo e resolução dos dois aliases em ambiente isolado; build e suítes integrais ainda aguardam execução no Kali.
 
 ## Recurso em validação — Adriana: Rotação de Base (29/11/2026)
 

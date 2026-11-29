@@ -10,5 +10,6 @@ export function canGarbageCollect(hasActiveBombs:boolean):boolean {
 }
 
 export function isFreshGarbageEpoch(requested:unknown,current:number):boolean {
-  return Number.isSafeInteger(requested) && requested===current
+  return (requested===undefined && current===0) ||
+    (Number.isSafeInteger(requested) && requested===current)
 }

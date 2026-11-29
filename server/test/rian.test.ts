@@ -4,6 +4,7 @@ import type { Server } from 'socket.io'
 import type { Socket } from '../src/extends'
 import { RIAN_GC_COOLDOWN_MS, RIAN_SPRITE_ID, isFreshGarbageEpoch } from '../../shared/rian'
 import { clearRianRound, initializeRianRound, onRianBombResolved, onRianGarbageCollect, registerRianBomb } from '../src/rian'
+import { onPlaceBomb } from '../src/game'
 import type { PlaceBombDTO } from '../../shared/dto'
 
 function setup(name:string) {
@@ -157,4 +158,18 @@ test('geração inicial aceita PB legado; após limpeza exige versão nova',()=>
   assert.equal(isFreshGarbageEpoch(0,0),true)
   assert.equal(isFreshGarbageEpoch(0,1),false)
   assert.equal(isFreshGarbageEpoch(1,1),true)
+})
+
+test('integração: handler PB não retransmite bombas de geração anterior',()=>{
+  const f=setup('pb-handler')
+  onPlaceBomb(f.io,f.other,f.bomb('BEFORE',f.other,0))
+  assert.equal(f.events.filter(e=>e.event==='pb').length,1)
+  onRianGarbageCollect(f.io,f.rian)
+  const count=f.events.filter(e=>e.event==='pb').length
+  onPlaceBomb(f.io,f.other,f.bomb('STALE',f.other,0))
+  assert.equal(f.events.filter(e=>e.event==='pb').length,count)
+  assert.equal(f.events.at(-1)?.event,'rian_bomb_reject')
+  onPlaceBomb(f.io,f.other,f.bomb('AFTER',f.other,1))
+  assert.equal(f.events.filter(e=>e.event==='pb').length,count+1)
+  clearRianRound(f.roomId)
 })

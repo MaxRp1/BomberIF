@@ -866,7 +866,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
             localPlayer.isJoselice ? 'Remover todas as penalidades da Joselice' :
             localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
       >
-        <strong>{localPlayer.isRian?'▤ COLETAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
+        <strong>{localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
         <span>{skillRemaining > 0 ? skillRemaining + 's' :
           localPlayer.isRian && localPlayer.rianGcPending ? 'VARRENDO' :
           localPlayer.isRian && rianStatus ? rianStatus :

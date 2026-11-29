@@ -257,6 +257,7 @@ export interface AdrianaRotationDTO {
 }
 
 export interface PlaceBombDTO {
+  victorFuseMs ?: number // sorteado pelo servidor uma vez por bomba de Victor
   diagonal ?: boolean // definido pelo servidor ao colocar a bomba
   gcEpoch ?: number // geração da limpeza de Rian: rejeita PB atrasado
   a : [number, number] // bomb axes

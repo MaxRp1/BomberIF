@@ -1,3 +1,12 @@
+## Recurso em validação — Victor: Rock de Garagem (29/11/2026)
+
+- Victor (aluno de BSI, sprite 5): passiva sem botão ou recarga. Cada nova bomba aceita recebe independentemente um dos tempos-base 1500, 2000, 3000, 4000 ou 4500 ms, com probabilidade de 20% cada e média de 3000 ms. Repetições são permitidas. Não há indicador do tempo sorteado nem mudança visual na bomba, inclusive para Victor.
+- O servidor sorteia após validar o registro da bomba no PB e sobrescreve PlaceBombDTO.victorFuseMs; remove esse campo de outros sprites. O dono cria a bomba localmente, aguarda o eco antes de iniciar seu temporizador ou detonar por cascata e usa o mesmo tempo-base que as réplicas. Chute e coleta local são bloqueados enquanto a confirmação de Victor está pendente. A latência residual continua possível pois os clientes simulam localmente.
+- O tempo-base acompanha a bomba original. Reinícios já existentes (chute, arremesso, carregamento) reutilizam esse valor, sem novo sorteio; carregamento conserva o multiplicador 2. Vírus de Chute não reinicia o temporizador. Cascatas e impactos de chute buff podem antecipar a explosão; Rian pode remover a bomba. Overclock e bombas comuns mantêm seus tempos.
+- Flex: estendido o prazo mínimo do registro de ocupação da posição inicial para tempo-base + 1 s quando superior a 4 s; preserva o modelo aproximado anterior, que não rastreia perfeitamente bombas em movimento/carregadas.
+- Arquivos: shared/victor.ts, shared/dto.ts, server/src/game.ts, server/src/flex.ts, client/src/game/entities/bomb.ts, player.ts, canvas/index.tsx, characterSelect.tsx, server/test/victor.test.ts, server/package.json.
+- Oito testes de regra adicionados (yarn test:victor). Execução integral, compilação e multiplayer pendentes. As 12 fichas têm habilidades na branch consolidada da PR #22; main permanece intacta.
+
 ## Correção de build do cliente — tipagem e resolução dos testes Jest (29/11/2026)
 
 - No Kali, `yarn build` interrompia a compilação com TS2304: Cannot find name 'jest' em adrianoCache.test.ts; rianGarbage.test.ts e backtracking.test.ts também usam APIs globais de Jest.
@@ -9,7 +18,7 @@
 
 ## Recurso em validação — Adriana: Rotação de Base (29/11/2026)
 
-- Adriana (professora de GAAL; sprite 7, confirmado por comparação com as fichas ilustradas do GDD) ativa Rotação de Base com E, LB/L1 ou botão ROTACIONAR. Victor (sprite 5) continua padrão.
+- Adriana (professora de GAAL; sprite 7, confirmado por comparação com as fichas ilustradas do GDD) ativa Rotação de Base com E, LB/L1 ou botão ROTACIONAR. Victor (sprite 5) permanecia padrão nessa etapa; posteriormente recebeu Rock de Garagem na mesma PR.
 - Janela de 8 segundos: todas as novas bombas colocadas pela Adriana nesse intervalo recebem padrão diagonal de 45° (X), em vez da cruz ortogonal (+). Bombas já armadas não mudam. A bomba mantém o padrão mesmo após o fim da janela, ao ser chutada, segurada ou arremessada.
 - Recarga de 15 segundos começa ao fim da janela ativa (23 segundos entre ativações válidas). Servidor valida sprite, jogador vivo, ausência de stun, sala e ready coletivo; janela e recarga reinicializadas por rodada.
 - Servidor sobrescreve PlaceBombDTO.diagonal no PB, conforme instante de recebimento e estado do socket. Outros personagens não podem forjar o padrão. Proprietário prevê o visual e recebe PB confirmado, sem duplicar entidade; detonação solicitada antes da confirmação fica pendente. A física da arena continua parcialmente simulada no cliente.

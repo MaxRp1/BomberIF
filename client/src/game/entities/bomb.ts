@@ -1,3 +1,4 @@
+import { VICTOR_SPRITE_ID, VictorFuseMs, bombFuseDuration } from '#/victor'
 import { diagonalHitsTile, traceDiagonalBlast, RotationTile } from '#/adriana'
 import { BOMB_MOVE, BOMB_SPEED, OVERCLOCK_DETONATION_MULTIPLIER, TILE_SIZE } from '#/constants'
 import { ArmedBombPosition, findChainReactionTargets } from '#/chainReaction'
@@ -24,6 +25,7 @@ interface BombProps {
   x?: number
   y?: number
   detonationMultiplier?: number
+  victorFuseMs?: VictorFuseMs
   diagonal?: boolean
   rotationConfirmed?: boolean
 }
@@ -54,6 +56,7 @@ export interface Bomb {
   reach         : number
   removeTime    : number
   detonationMultiplier: number
+  victorFuseMs?: VictorFuseMs
   side          : SIDES
   x             : number
   y             : number
@@ -110,7 +113,11 @@ export function BombFactory (props : BombProps) : Bomb {
   bomb.startFling = startFling.bind(bomb)
   bomb.tick = tick.bind(bomb)
   bomb.render = render.bind(bomb)
-  bomb.setDetonation()
+  // Victor não inicia o timer provisório antes de conhecer o sorteio do servidor.
+  if(props.player?.spriteId===VICTOR_SPRITE_ID&&!bomb.rotationConfirmed){
+    bomb.detonateTime=Infinity
+    bomb.removeTime=Infinity
+  } else bomb.setDetonation()
   return bomb
 }
 
@@ -121,14 +128,14 @@ function getAxes (this:Bomb) : [number, number] {
 }
 
 function setDetonation (this:Bomb, multiplier=1) {
-  this.detonateTime = Date.now() + (3000 * this.detonationMultiplier * multiplier)
+  this.detonateTime = Date.now() + bombFuseDuration(this.detonationMultiplier,multiplier,this.victorFuseMs)
   this.removeTime = this.detonateTime + 500
 }
 
 function detonate (this:Bomb, state:GameState) {
   // Pode explodir por timer OU por cascata. Garante execução única em ambos.
   if (!this.armed) return
-  // Aguarda a classificação autoritativa do PB, inclusive em cascata.
+  // Aguarda a classificação autoritativa do PB (Adriana/Victor), inclusive em cascata.
   if (!this.rotationConfirmed) {
     this.rotationDetonationPending=true
     return
@@ -339,6 +346,7 @@ function startMove (
   kicker = -1
 ): boolean {
   if (!this.armed || this.moving || this.flinging || this.holding) return false
+  if(this.player?.spriteId===VICTOR_SPRITE_ID&&!this.rotationConfirmed)return false
 
   if (mode === 'buff') {
     // O buff chuta sem limite de casas. Apenas quem chutou decide

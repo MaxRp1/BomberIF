@@ -11,7 +11,7 @@ import {
 
 const LABELS: Record<number, { name: string; ability: string }> = {
   7: { name: 'Adriana', ability: 'Rotação de Base: durante 8 segundos, as bombas colocadas explodem nas diagonais. Depois, recarga de 15 segundos (E / LB / L1).' },
-  5: { name: 'Victor', ability: 'Personagem padrão, com movimentação, bombas e power-ups.' },
+  5: { name: 'Victor', ability: 'Rock de Garagem (passiva): cada bomba tem um tempo de detonação aleatório: 1,5s, 2s, 3s, 4s ou 4,5s. Nem Victor sabe qual foi sorteado.' },
   9: { name: 'Rian', ability: 'Garbage Collector: elimina instantaneamente todas as bombas armadas da arena, sem explosões; recarga de 25 segundos (E / LB / L1).' },
   1: { name: 'Adriano', ability: 'Cache Compartilhado (passiva): copia automaticamente os power-ups positivos coletados por TODOS os jogadores da sala, inclusive buffs do Laboratório. Sem recarga e sem copiar vírus.' },
   3: { name: 'Flex', ability: 'Editar Terreno: remove um bloco destrutível ou cria um bloco na casa vazia à frente. Recarga de 15 segundos (E / LB / L1).' },

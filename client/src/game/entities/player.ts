@@ -1,3 +1,4 @@
+import { VICTOR_SPRITE_ID } from '#/victor'
 import { ADRIANA_SPRITE_ID, rotationActive } from '#/adriana'
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
 import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
@@ -895,7 +896,7 @@ function placeBomb (this:Player, state:GameState) {
     player     : this,
     playerIndex: this.index,
     diagonal   : rotationActive(this.spriteId,this.adrianaRotationUntil,Date.now()),
-    rotationConfirmed: !this.isAdriana,
+    rotationConfirmed: !this.isAdriana && this.spriteId!==VICTOR_SPRITE_ID,
     reach      : effectiveBombReach({
       baseReach: this.bombReach,
       virusUntil: this.linearVirusUntil
@@ -921,6 +922,7 @@ function placeBomb (this:Player, state:GameState) {
 function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
   if (!this.myself || !this.hold || this.holding || !bomb.armed ||
       bomb.holding || bomb.moving || bomb.flinging) return false
+  if(bomb.player?.spriteId===VICTOR_SPRITE_ID&&!bomb.rotationConfirmed)return false
   if (!canPickUpBomb(this.holdMutation, this.index, bomb.ownerIndex)) return false
   // Contato real: bombas remotas podem não existir como bloco no mapa local.
   if (!isCollidingForced(this, bomb)) return false

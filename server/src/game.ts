@@ -1,3 +1,4 @@
+import { VICTOR_SPRITE_ID, stampVictorFuse } from '#/victor'
 import { stampAdrianaBomb } from '~/adriana'
 import { ADRIANA_SPRITE_ID } from '#/adriana'
 import { Server } from 'socket.io'
@@ -32,14 +33,15 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
   if (isStunned(socket)) {
-    if(socket.data.spriteId===ADRIANA_SPRITE_ID && typeof dto?.i==='string')
+    if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID) && typeof dto?.i==='string')
       socket.emit('rian_bomb_reject',{id:dto.i})
     return
   }
   if (!dto || !Array.isArray(dto.a)) return
   if (!registerRianBomb(socket,dto)) return
-  onFlexBombPlaced(socket,dto.i,dto.a)
   stampAdrianaBomb(socket,dto)
+  stampVictorFuse(dto,socket.data.spriteId)
+  onFlexBombPlaced(socket,dto.i,dto.a,dto.victorFuseMs)
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('pb', dto)
 }

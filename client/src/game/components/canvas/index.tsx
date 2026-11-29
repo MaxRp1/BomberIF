@@ -1,3 +1,4 @@
+import { VICTOR_SPRITE_ID, confirmedVictorFuse } from '#/victor'
 import { ADRIANA_SPRITE_ID } from '#/adriana'
 import type { AdrianaRotationDTO } from '#/dto'
 import { useEffect, useRef, useState } from 'react'
@@ -267,11 +268,15 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   function onPlaceBomb (dto:PlaceBombDTO) {
     if (!state) return
     if (dto.p === myself) {
-      // Corrige o padrão local pelo eco antes de permitir dano.
+      // Corrige a geometria/tempo local pelo eco antes de permitir dano.
       const local=state.players.myself
       const bomb=state.entities.get(dto.i) as Bomb|undefined
-      if(local?.isAdriana&&bomb?.armed&&!bomb.rotationConfirmed&&bomb.ownerIndex===dto.p){
+      if(local&&(local.isAdriana||local.spriteId===VICTOR_SPRITE_ID)&&bomb?.armed&&!bomb.rotationConfirmed&&bomb.ownerIndex===dto.p){
         bomb.diagonal=dto.diagonal===true
+        if(local.spriteId===VICTOR_SPRITE_ID){
+          bomb.victorFuseMs=confirmedVictorFuse(dto.victorFuseMs)
+          bomb.setDetonation()
+        }
         bomb.rotationConfirmed=true
         if(bomb.rotationDetonationPending||Date.now()>=bomb.detonateTime)bomb.detonate(state)
       }
@@ -286,6 +291,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       playerIndex: dto.p,
       reach: dto.r,
       diagonal: dto.diagonal===true,
+      victorFuseMs: owner?.spriteId===VICTOR_SPRITE_ID ? confirmedVictorFuse(dto.victorFuseMs) : undefined,
       x: dto.x,
       y: dto.y,
       detonationMultiplier: owner?.hasOverclock ? OVERCLOCK_DETONATION_MULTIPLIER : 1

@@ -62,12 +62,12 @@ export function onFlexBonusPicked(socket:Socket,a:unknown):{bonus:RevealedBonus;
   return {bonus:current,sequence:++board.cacheSequence}
 }
 
-export function onFlexBombPlaced(socket:Socket,id:unknown,a:unknown):void {
+export function onFlexBombPlaced(socket:Socket,id:unknown,a:unknown,fuseMs=3000):void {
   const board=boards.get(socket.data.roomId)
   if(!board||!socket.rooms.has(socket.data.roomId)||!socket.data.alive||
      typeof id!=='string'||!id||!Array.isArray(a)||a.length!==2||
      !validAxes(board,a[0],a[1])) return
-  board.bombs.set(id,{row:a[0],column:a[1],until:Date.now()+4000})
+  board.bombs.set(id,{row:a[0],column:a[1],until:Date.now()+Math.max(4000,fuseMs+1000)})
 }
 
 function reject(socket:Socket,reason:FlexEditRejectDTO['reason'],remainingMs?:number) {

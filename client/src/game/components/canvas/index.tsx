@@ -5,7 +5,8 @@ import { VALKENEDY_SPRITE_ID } from '#/backtracking'
 import { JOSELICE_SPRITE_ID } from '#/joselice'
 import { FLEX_SPRITE_ID, flexBlockDTO } from '#/flex'
 import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
-import { AdrianoCacheShareDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
+import { RIAN_SPRITE_ID, RIAN_GC_FLASH_MS } from '#/rian'
+import { AdrianoCacheShareDTO, RianGcApplyDTO, RianGcRejectDTO, RianBombRejectDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory } from '~/game/entities/block'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
 import { EntitiesFactory } from '~/game/entities/factory'
@@ -17,7 +18,7 @@ import { TimerFactory } from '~/game/entities/timer'
 import { playBombSound } from '~/game/sound/bomb'
 import { playWinSound, stopWinSound } from '~/game/sound/win'
 import { Assets } from '~/game/util/assets'
-import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setMovementEpoch, socket } from '~/services/socket'
+import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setGarbageEpoch, setMovementEpoch, socket } from '~/services/socket'
 import { Pairing, SkillButton, Timer } from './style'
 import { SlowFloorsFactory } from '~/game/entities/slowFloor'
 import { renderExplosionPreview } from '~/game/util/explosionPreview'
@@ -25,6 +26,7 @@ import { renderArthurHiddenBonuses } from '~/game/util/arthurVision'
 import { drawBacktrackFlash, isBacktrackDestinationSafe } from '~/game/util/backtracking'
 import { drawJoseliceCleanse } from '~/game/util/joseliceVisual'
 import { drawFlexEdits } from '~/game/util/flex'
+import { discardArmedBombs, drawRianGarbage } from '~/game/util/rianGarbage'
 import { applyAdrianoCache, CACHE_FLASH_DURATION_MS, drawAdrianoCache } from '~/game/util/adrianoCache'
 import { RankingPanel, RankingToggle } from './rankingStyle'
 import { WinsUpdateDTO } from '#/dto'
@@ -75,6 +77,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const readyRef = useRef(0)
   const cacheEventsSeenRef = useRef<Set<number>>(new Set())
+  const rianEpochRef = useRef(0)
   const roomIdRef = useRef('')
   const finishedRef = useRef(false)
   const assetsReadyRef = useRef(false)
@@ -95,6 +98,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const [backtrackStatus, setBacktrackStatus] = useState('')
   const [cleanseStatus, setCleanseStatus] = useState('')
   const [flexStatus, setFlexStatus] = useState('')
+  const [rianStatus, setRianStatus] = useState('')
 
   // Cada cliente envia ready apenas uma vez, depois de carregar recursos
   // e concluir seu aviso. A rodada começa no evento coletivo ready.
@@ -159,6 +163,7 @@ function render () {
     drawJoseliceCleanse(context,state,Date.now())
     drawFlexEdits(context,state,Date.now())
     drawAdrianoCache(context,state,Date.now())
+    drawRianGarbage(context,state,Date.now())
   }
 }
 
@@ -167,6 +172,8 @@ function startGame (dto:StartGameDTO) {
 
   roomIdRef.current = dto.roomId
   cacheEventsSeenRef.current.clear()
+  rianEpochRef.current=0
+  setGarbageEpoch(0)
   setMovementEpoch(0)
   finishedRef.current = false
   readyRef.current = 0
@@ -206,6 +213,7 @@ function startGame (dto:StartGameDTO) {
   setBacktrackStatus('')
   setCleanseStatus('')
   setFlexStatus('')
+  setRianStatus('')
   setStunRemaining(0)
 }
 
@@ -571,6 +579,9 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('joselice_cleanse_reject', onJoseliceCleanseReject)
     socket.on('flex_edit_apply', onFlexEditApply)
     socket.on('flex_edit_reject', onFlexEditReject)
+    socket.on('rian_gc_apply', onRianGcApply)
+    socket.on('rian_gc_reject', onRianGcReject)
+    socket.on('rian_bomb_reject', onRianBombReject)
     return () => {
       socket.off('start_game', startGame)
       socket.off('ready', onReady)
@@ -597,6 +608,9 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('joselice_cleanse_reject', onJoseliceCleanseReject)
       socket.off('flex_edit_apply', onFlexEditApply)
       socket.off('flex_edit_reject', onFlexEditReject)
+      socket.off('rian_gc_apply', onRianGcApply)
+      socket.off('rian_gc_reject', onRianGcReject)
+      socket.off('rian_bomb_reject', onRianBombReject)
     }
   }, [state])
 
@@ -663,13 +677,13 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }, [])
 
-  // HUD de recarga compartilhado por Mamedes, Valkenedy, Joselice e Flex.
+  // HUD de recarga compartilhado por Mamedes, Valkenedy, Joselice, Flex e Rian.
   useEffect(() => {
     if (typeof myself !== 'number' || !state) return
 
     const interval = setInterval(() => {
       const player = state.players.players[myself]
-      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex) return
+      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex && !player?.isRian) return
 
       // Também reflete a morte do personagem, que muta Player fora do React.
       setSkillActive(player.active)
@@ -680,6 +694,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       if (player.isValkenedy) setBacktrackStatus(now<player.backtrackNoticeUntil?player.backtrackNotice:'')
       if (player.isJoselice) setCleanseStatus(now<player.cleanseNoticeUntil?player.cleanseNotice:'')
       if (player.isFlex) setFlexStatus(now<player.flexNoticeUntil?player.flexNotice:'')
+      if (player.isRian) setRianStatus(now<player.rianNoticeUntil?player.rianNotice:'')
     }, 150)
 
     return () => clearInterval(interval)
@@ -779,7 +794,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   })}
 </RankingPanel>
 
-    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex) && (
+    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex || localPlayer?.isRian) && (
       <SkillButton
         type="button"
         $touch={touchEnabled}

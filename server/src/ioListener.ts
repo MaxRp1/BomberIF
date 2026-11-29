@@ -5,6 +5,7 @@ import { onStunFire, onStunHit } from '~/stun'
 import { onBacktrackCancel, onBacktrackConfirm, onBacktrackRequest } from '~/backtracking'
 import { onJoseliceCleanse } from '~/joselice'
 import { onFlexBlockDestroyed, onFlexEdit } from '~/flex'
+import { onRianBombResolved, onRianGarbageCollect } from '~/rian'
 
 export default function ioListener (io:Server) {
 
@@ -51,6 +52,8 @@ export default function ioListener (io:Server) {
     socket.on('joselice_cleanse_request', () => onJoseliceCleanse(io,socket))
     socket.on('flex_edit_request', dto => onFlexEdit(io,socket,dto))
     socket.on('flex_terrain_destroyed', dto => onFlexBlockDestroyed(socket,dto))
+    socket.on('rian_gc_request', () => onRianGarbageCollect(io,socket))
+    socket.on('rian_bomb_resolved', id => onRianBombResolved(socket,id))
 
   })
 

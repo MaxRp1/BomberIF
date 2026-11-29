@@ -392,6 +392,49 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }
 
+  // O GC do Rian descarta bombas, mas nunca produz Blast/dano.
+  // A geração também impede que um pacote antigo PB recrie uma bomba
+  // depois da varredura; só os PBs da nova geração serão aceitos.
+  function onRianGcApply(dto:RianGcApplyDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
+       !Number.isInteger(dto.p)||!Number.isSafeInteger(dto.epoch)||
+       dto.epoch<=rianEpochRef.current||!Array.isArray(dto.bombIds))return
+    const rian=state.players.players[dto.p]
+    if(!rian?.isRian||rian.spriteId!==RIAN_SPRITE_ID)return
+    rianEpochRef.current=dto.epoch
+    setGarbageEpoch(dto.epoch)
+    discardArmedBombs(state)
+    const now=Date.now()
+    rian.rianFlashUntil=now+RIAN_GC_FLASH_MS
+    rian.rianGcPending=false
+    rian.rianNotice='MEMÓRIA LIMPA'
+    rian.rianNoticeUntil=now+1500
+    if(dto.p===myself) {
+      rian.skillReadyAt=now+dto.cooldownMs
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setRianStatus(rian.rianNotice)
+    }
+  }
+
+  function onRianGcReject(dto:RianGcRejectDTO){
+    const rian=state?.players.myself
+    if(!rian?.isRian||!rian.active||!dto)return
+    const now=Date.now()
+    rian.rianGcPending=false
+    if(dto.reason==='cooldown'&&typeof dto.remainingMs==='number')
+      rian.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    rian.rianNotice=dto.reason==='empty'?'SEM BOMBAS':
+      dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+    rian.rianNoticeUntil=now+1500
+    setRianStatus(rian.rianNotice)
+  }
+
+  function onRianBombReject(dto:RianBombRejectDTO){
+    if(!state||finishedRef.current||typeof dto?.id!=='string')return
+    // Uma colocação antiga ou inválida não pode ressuscitar bomba.
+    discardArmedBombs(state,dto.id)
+  }
+
   // Um evento do servidor é aplicado de forma idêntica em todas as
   // telas: blocos novos não têm power-up; remover um bloco original
   // revela normalmente o item que ele já escondia.

@@ -93,9 +93,18 @@ function nullifyBlock (this:Blocks['blocks'], axes:[number,number]) {
 }
 
 function putOneBlock (this:Blocks['blocks'], dto:BlockDTO, axes:[number,number]) {
-  // Bloco criado por Flex usa exatamente o sprite e a animação de
-  // destruição dos blocos originais, inclusive quando atingido por bomba.
-  this[axes[0]][axes[1]] = createBlock({...dto}, axes)
+  const block = createBlock({...dto}, axes)
+  if (!block) return
+  // Paredes I iniciais já estão pintadas na imagem da arena.
+  // Paredes I adicionadas durante a rodada (morte súbita) não estão.
+  // Preserve renderAndDestroy nos blocos D criados pelo Flex.
+  if (block.t === 'I') {
+    block.render = (context:CanvasRenderingContext2D) => {
+      context.drawImage(Assets.stageSprite, 0, 208, TILE_SIZE, TILE_SIZE,
+        block.x, block.y, TILE_SIZE, TILE_SIZE)
+    }
+  }
+  this[axes[0]][axes[1]] = block
 }
 
 function putOneBomb (this:Blocks['blocks'], bomb:Bomb) {

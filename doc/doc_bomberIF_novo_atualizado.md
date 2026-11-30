@@ -1,3 +1,8 @@
+## Correção visual — blocos da morte súbita (30/11/2026)
+
+- Relato de teste no Kali: blocos da contagem regressiva têm animação de queda e colisão, mas desaparecem visualmente ao pousar. Causa: putOneBlock passou a preservar a renderização do Flex; createBlock deixa paredes I sem desenho porque as iniciais já estão no fundo estático. Restaurado o desenho persistente somente para paredes I inseridas durante a rodada, usando o mesmo recorte 0,208,16,16 da animação. Blocos D do Flex preservam renderAndDestroy. Sem mudanças na física, cronômetro ou GDD.
+- Três testes de regressão adicionados em client/src/game/entities/block.test.ts (parede inicial, parede dinâmica persistente e destruição de bloco Flex); execução Jest, build e validação no navegador pendentes. O tabuleiro do servidor ainda não acompanha as paredes inseridas pela morte súbita local; essa limitação preexistente não faz parte desta correção visual.
+
 ## Correção de identidade dos personagens (30/11/2026)
 
 - Teste manual no Kali identificou duas inversões de sprite/nome/habilidade. Associação correta: Rian=1 (Garbage Collector), Adriana=3 (Rotação de Base), Flex=7 (Editar Terreno), Adriano=9 (Cache Compartilhado). PNGs preservados. Constantes compartilhadas e menu corrigidos; testes e fixtures atualizados. Demais habilidades e parâmetros não alterados.

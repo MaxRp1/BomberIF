@@ -2,7 +2,7 @@
 
 - Antes do Campo (stage 0), o painel retrô explica Chuva de Bolas, Bola Perdida e Prorrogação, com mini-ícones pixelados, marcas vermelhas/amarelas e instruções de fuga. Primeira visita: até 12 s, botão ENTENDI; seguintes: versão compacta até 4 s, botão CONTINUAR. Chave localStorage bomberif.field-intro-seen.v1 separada da do Laboratório e fallback em memória.
 - Reutiliza o componente labIntro e a mesma barreira de ready (assets carregados + aviso concluído + envio único). Após dispensar o aviso, aguarda os demais. Os temporizadores ambientais continuam iniciando exclusivamente após ready coletivo; primeiro aviso de chuva aos 10 s de rodada. O Laboratório mantém 9 s/2,8 s; Refeitório não recebe novo aviso. Não altera regras nem sorteio.
-- Arquivos: shared/fieldIntro.ts, client/src/game/components/labIntro/index.tsx e canvas/index.tsx, server/test/fieldIntro.test.ts, server/package.json. Quatro testes escritos; execução e build integral pendentes. Sem merge/deploy.
+- Arquivos: shared/fieldIntro.ts, client/src/game/components/labIntro/index.tsx e canvas/index.tsx, server/test/fieldIntro.test.ts, server/package.json. Quatro testes isolados aprovados (4/4) com os arquivos reais shared/fieldIntro.ts, shared/labIntro.ts e server/test/fieldIntro.test.ts conferidos por hash Git; dependências de estágio reduzidas às constantes 0 e 1 no harness. Checagem tsc --strict --noEmit dos dois módulos aprovada nesse ambiente. Build integral, aparência e fluxo real de carregamento multiplayer pendentes. Sem merge/deploy.
 
 ## Campo de futebol — Chuva de Bolas, Bola Perdida e Prorrogação (29/11/2026, em validação)
 

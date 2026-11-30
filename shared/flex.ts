@@ -1,9 +1,9 @@
 import { SIDES } from './dto'
 import { TILE_SIZE } from './constants'
 
-// Flex (aluno de BSI, sprite 3): transforma apenas a casa imediatamente
+// Flex (aluno de BSI, sprite 7): transforma apenas a casa imediatamente
 // à sua frente. 15s entre edições confirmadas pelo servidor.
-export const FLEX_SPRITE_ID=3
+export const FLEX_SPRITE_ID=7
 export const FLEX_EDIT_COOLDOWN_MS=15000
 export type FlexEditMode='place'|'remove'
 export type FlexCell='D'|'I'|'B'|null

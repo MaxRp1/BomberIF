@@ -1,5 +1,5 @@
 // 8 segundos ativos, depois 15 segundos de recarga.
-export const ADRIANA_SPRITE_ID = 7
+export const ADRIANA_SPRITE_ID = 3
 export const ADRIANA_ROTATION_MS = 8000
 export const ADRIANA_COOLDOWN_MS = 15000
 export type RotationTile = [number, number]

@@ -21,6 +21,10 @@ function setup(){
     to:()=>({emit:(event:string,dto:any)=>events.push({event,dto})})} as unknown as Server
   return {io,adriana,other,events}
 }
+test('Adriana é sprite 3; Flex (7) não recebe rotação',()=>{
+  assert.equal(ADRIANA_SPRITE_ID,3)
+  assert.equal(rotationActive(7,9000,8999),false)
+})
 test('janela ativa 8s, recarga 15s a partir do fim',()=>{
   assert.deepEqual(rotationWindow(1000),{activeUntil:9000,readyAt:24000})
   assert.equal(rotationActive(ADRIANA_SPRITE_ID,9000,8999),true)

@@ -1,6 +1,6 @@
-// Rian (aluno de BSI, sprite 9): Garbage Collector.
+// Rian (aluno de BSI, sprite 1): Garbage Collector.
 // Remove instantaneamente as bombas ainda armadas de TODA a sala, sem detonar.
-export const RIAN_SPRITE_ID=9
+export const RIAN_SPRITE_ID=1
 export const RIAN_GC_COOLDOWN_MS=25000
 export const RIAN_GC_FLASH_MS=900
 

@@ -52,8 +52,8 @@ function setup(name:string){
   return {roomId,socket,other,events,broadcasts,io}
 }
 
-test('Flex é sprite 3 e recarga tem 15 segundos',()=>{
-  assert.equal(FLEX_SPRITE_ID,3)
+test('Flex é sprite 7 e recarga tem 15 segundos',()=>{
+  assert.equal(FLEX_SPRITE_ID,7)
   assert.equal(FLEX_EDIT_COOLDOWN_MS,15000)
 })
 
@@ -169,7 +169,7 @@ test('recusa pedidos de sprites rivais, mortos, atordoados ou desconectados',()=
   const f=setup('security')
   const scenarios=[
     ()=>{f.socket.data.spriteId=2},
-    ()=>{f.socket.data.spriteId=3;f.socket.data.alive=false},
+    ()=>{f.socket.data.spriteId=FLEX_SPRITE_ID;f.socket.data.alive=false},
     ()=>{f.socket.data.alive=true;f.socket.data.stunnedUntil=Date.now()+2000},
     ()=>{f.socket.data.stunnedUntil=0;f.socket.data.backtrackRoundReady=false},
     ()=>{f.socket.data.backtrackRoundReady=true;f.socket.connected=false}

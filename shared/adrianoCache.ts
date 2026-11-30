@@ -6,7 +6,7 @@ import { LABORATORY_STAGE, LinearMutation } from './virus'
  * O bônus positivo de QUALQUER jogador da sala também é entregue a
  * todos os Adrianos vivos, sem precisar estar perto do item.
  */
-export const ADRIANO_SPRITE_ID=1
+export const ADRIANO_SPRITE_ID=9
 
 export type CacheBonusId = 1|2|3|4|5|6|7|8
 export interface CacheBonus {

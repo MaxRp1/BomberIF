@@ -1,8 +1,9 @@
+import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import type { AdrianoCacheShareDTO } from '#/dto'
 import type { GameState } from '~/game/entities/state'
 import { applyAdrianoCache } from './adrianoCache'
 
-function fixture(id=1,stage=1) {
+function fixture(id:number=ADRIANO_SPRITE_ID,stage=1) {
   const player={
     active:true,spriteId:id,index:0,bombs:1,bombReach:2,
     linearVirusUntil:0,hold:false,holdMutation:null,
@@ -38,7 +39,7 @@ describe('Adriano — Cache Compartilhado',()=>{
     const {state,player,dto}=fixture()
     expect(applyAdrianoCache(state,{...dto(1),collector:0})).toBe(false)
     expect(player.bombs).toBe(1)
-    player.spriteId=2
+    player.spriteId=1 // Rian não recebe Cache Compartilhado
     expect(applyAdrianoCache(state,dto(1))).toBe(false)
   })
   test('rejeita vírus e itens negativos normais',()=>{

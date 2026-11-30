@@ -39,8 +39,8 @@ function setup(name:string) {
   return {roomId,rian,other,io,events,bomb}
 }
 
-test('Rian é o sprite 9 e o Garbage Collector tem recarga de 25s',()=>{
-  assert.equal(RIAN_SPRITE_ID,9)
+test('Rian é o sprite 1 e o Garbage Collector tem recarga de 25s',()=>{
+  assert.equal(RIAN_SPRITE_ID,1)
   assert.equal(RIAN_GC_COOLDOWN_MS,25000)
 })
 
@@ -113,7 +113,7 @@ test('bloqueia personagem errado, morto, atordoado, não pronto ou desconectado'
   registerRianBomb(f.other,f.bomb('B'))
   const cases=[
     ()=>{f.rian.data.spriteId=8},
-    ()=>{f.rian.data.spriteId=9;f.rian.data.alive=false},
+    ()=>{f.rian.data.spriteId=RIAN_SPRITE_ID;f.rian.data.alive=false},
     ()=>{f.rian.data.alive=true;f.rian.data.stunnedUntil=Date.now()+1000},
     ()=>{f.rian.data.stunnedUntil=0;f.rian.data.backtrackRoundReady=false},
     ()=>{f.rian.data.backtrackRoundReady=true;f.rian.connected=false}

@@ -40,8 +40,8 @@ function fixture(name:string,bonus:NonNullable<BlockDTO['b']>,mutation:BlockDTO[
   return {roomId,io,player,a1,a2,events}
 }
 
-test('sprite do Adriano é 1 e nenhuma melhoria é compartilhada como vírus',()=>{
-  assert.equal(ADRIANO_SPRITE_ID,1)
+test('sprite do Adriano é 9 e nenhuma melhoria é compartilhada como vírus',()=>{
+  assert.equal(ADRIANO_SPRITE_ID,9)
   for(let b=1;b<=9;b++) {
     assert.equal(cachePositivePickup(b as BlockDTO['b'],1,'virus'),null)
   }

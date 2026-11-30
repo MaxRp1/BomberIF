@@ -1,3 +1,8 @@
+## Correção de typecheck — cooldown do Backtracking (30/11/2026)
+
+- Corrigido TS18048 em `onBacktrackConfirm`: o prazo opcional `backtrackReadyAt` é normalizado uma única vez em `readyAt` com fallback zero, usado tanto na condição como no cálculo do tempo restante. Sem mudança de cooldown, comportamento ou GDD.
+- O typecheck do Kali apontava somente esse erro na branch das habilidades antes da correção. Reexecutar `yarn typecheck`, `yarn test:backtracking` e `yarn build` para validar. A correção é propagada às branches dependentes de Campo e ADM.
+
 ## Campo — Aviso de partida (29/11/2026, em validação)
 
 - Antes do Campo (stage 0), o painel retrô explica Chuva de Bolas, Bola Perdida e Prorrogação, com mini-ícones pixelados, marcas vermelhas/amarelas e instruções de fuga. Primeira visita: até 12 s, botão ENTENDI; seguintes: versão compacta até 4 s, botão CONTINUAR. Chave localStorage bomberif.field-intro-seen.v1 separada da do Laboratório e fallback em memória.

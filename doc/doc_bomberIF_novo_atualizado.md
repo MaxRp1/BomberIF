@@ -1,3 +1,8 @@
+## Correção de typecheck — cooldown do Backtracking (30/11/2026)
+
+- Corrigido TS18048 em `onBacktrackConfirm`: o prazo opcional `backtrackReadyAt` é normalizado uma única vez em `readyAt` com fallback zero, usado tanto na condição como no cálculo do tempo restante. Sem mudança de cooldown, comportamento ou GDD.
+- O typecheck do Kali apontava somente esse erro na branch das habilidades antes da correção. Reexecutar `yarn typecheck`, `yarn test:backtracking` e `yarn build` para validar. A correção é propagada às branches dependentes de Campo e ADM.
+
 ## ADM e seleção de mapa (29/11/2026, em validação)
 
 - Branch feat/adm-selecao-mapas-2026-11-29 derivada da PR #23. Primeiro membro conectado do lobby (ordem de entrada no Set Socket.IO) é o ADM, identificado no placar. Se sair ou mudar de lobby, o próximo assume; ranking não altera essa ordem. Sem privilégios de combate, expulsão ou duplas nesta etapa.

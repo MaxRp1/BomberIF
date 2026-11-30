@@ -1,3 +1,8 @@
+## Correção de identidade dos personagens (30/11/2026)
+
+- Teste manual no Kali identificou duas inversões de sprite/nome/habilidade. Associação correta: Rian=1 (Garbage Collector), Adriana=3 (Rotação de Base), Flex=7 (Editar Terreno), Adriano=9 (Cache Compartilhado). PNGs preservados. Constantes compartilhadas e menu corrigidos; testes e fixtures atualizados. Demais habilidades e parâmetros não alterados.
+- Reexecutar yarn test:adriano, yarn test:rian, yarn test:flex, yarn test:adriana, yarn typecheck, yarn build e testes de cliente. Validação visual após a correção pendente. O build do cliente anterior à correção passou no Kali com warnings de ESLint; responsável relatou gameplay funcionando, exceto as associações.
+
 ## Correção de typecheck — cooldown do Backtracking (30/11/2026)
 
 - Corrigido TS18048 em `onBacktrackConfirm`: o prazo opcional `backtrackReadyAt` é normalizado uma única vez em `readyAt` com fallback zero, usado tanto na condição como no cálculo do tempo restante. Sem mudança de cooldown, comportamento ou GDD.
@@ -31,7 +36,7 @@
 
 ## Recurso em validação — Adriana: Rotação de Base (29/11/2026)
 
-- Adriana (professora de GAAL; sprite 7, confirmado por comparação com as fichas ilustradas do GDD) ativa Rotação de Base com E, LB/L1 ou botão ROTACIONAR. Victor (sprite 5) permanecia padrão nessa etapa; posteriormente recebeu Rock de Garagem na mesma PR.
+- Adriana (professora de GAAL; sprite 3, corrigido após teste visual no Kali) ativa Rotação de Base com E, LB/L1 ou botão ROTACIONAR. Victor (sprite 5) permanecia padrão nessa etapa; posteriormente recebeu Rock de Garagem na mesma PR.
 - Janela de 8 segundos: todas as novas bombas colocadas pela Adriana nesse intervalo recebem padrão diagonal de 45° (X), em vez da cruz ortogonal (+). Bombas já armadas não mudam. A bomba mantém o padrão mesmo após o fim da janela, ao ser chutada, segurada ou arremessada.
 - Recarga de 15 segundos começa ao fim da janela ativa (23 segundos entre ativações válidas). Servidor valida sprite, jogador vivo, ausência de stun, sala e ready coletivo; janela e recarga reinicializadas por rodada.
 - Servidor sobrescreve PlaceBombDTO.diagonal no PB, conforme instante de recebimento e estado do socket. Outros personagens não podem forjar o padrão. Proprietário prevê o visual e recebe PB confirmado, sem duplicar entidade; detonação solicitada antes da confirmação fica pendente. A física da arena continua parcialmente simulada no cliente.
@@ -48,7 +53,7 @@
 
 ### Regra e balanceamento
 
-- **Personagem:** Rian (aluno de BSI), **sprite `9.png`**.
+- **Personagem:** Rian (aluno de BSI), **sprite `1.png`**.
 - **Habilidade ativa:** **Garbage Collector**, acionada por **E**, **LB/L1** ou botão pixel art **▤ LIMPAR** do HUD.
 - **Recarga:** **25 segundos** (`RIAN_GC_COOLDOWN_MS=25000`), iniciados somente após a **confirmação do servidor**. Se não houver bombas armadas registradas na sala, o servidor rejeita com `empty`, mostra `SEM BOMBAS` e **não** consome a recarga.
 - **Efeito:** remove **instantaneamente todas as bombas ainda armadas da sala**, inclusive do próprio Rian, **sem detonar**, sem criar explosões, sem causar danos, sem disparar dominós de bombas e sem mexer em blocos, power-ups ou personagens.
@@ -73,7 +78,7 @@
 
 | Arquivo | Alteração |
 |---|---|
-| `shared/rian.ts` | Identidade `RIAN_SPRITE_ID=9`, recarga de 25s, duração do efeito e validação pura da geração. |
+| `shared/rian.ts` | Identidade `RIAN_SPRITE_ID=1`, recarga de 25s, duração do efeito e validação pura da geração. |
 | `shared/dto.ts` | `RianGcApplyDTO`, `RianGcRejectDTO`, `RianBombRejectDTO` e geração opcional em `PlaceBombDTO`. |
 | `server/src/rian.ts` | Registro de bombas por sala e dono; validação, recarga, coleta global e rejeição de pacotes tardios. |
 | `server/src/factory.ts`, `server/src/ioListener.ts`, `server/src/manager.ts` | Reset por rodada, inscrição nos eventos e descarte de registro ao sair. |
@@ -122,7 +127,7 @@ yarn build
 
 ### Identidade e funcionamento
 
-Adriano é o **sprite 1**, professor de **Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados**. A habilidade exclusiva **Cache Compartilhado** é **passiva**, funciona continuamente durante a partida enquanto Adriano estiver vivo, não exige tecla, botão, proximidade ou tempo de recarga.
+Adriano é o **sprite 9**, professor de **Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados**. A habilidade exclusiva **Cache Compartilhado** é **passiva**, funciona continuamente durante a partida enquanto Adriano estiver vivo, não exige tecla, botão, proximidade ou tempo de recarga.
 
 Quando **qualquer jogador vivo da mesma sala** coleta um power-up positivo revelado, todo Adriano vivo da partida recebe **uma cópia do benefício do item**. O coletor original recebe o item normalmente; se ele próprio for Adriano, não recebe sua própria cópia uma segunda vez. É possível haver vários Adrianos na mesma partida, que recebem a cópia da mesma coleta simultaneamente. As cópias **não geram novas coletas nem outros eventos de compartilhamento**. Se não houver Adriano no lobby, as coletas originais continuam normais.
 
@@ -156,7 +161,7 @@ Quando **qualquer jogador vivo da mesma sala** coleta um power-up positivo revel
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `shared/adrianoCache.ts` | Sprite 1, classificação positiva de power-ups por mapa e mutação, exclusões de efeitos negativos/eliminatórios. |
+| `shared/adrianoCache.ts` | Sprite 9, classificação positiva de power-ups por mapa e mutação, exclusões de efeitos negativos/eliminatórios. |
 | `shared/dto.ts` | Contrato `AdrianoCacheShareDTO` para envio validado e sequenciado pelo servidor. |
 | `server/src/flex.ts` | Preserva ID/mutação do bônus revelado, valida proximidade do coletor, rejeita coletas duplicadas e incrementa sequência. |
 | `server/src/game.ts` | Encaminha coletas válidas e emite `adriano_cache_share` uma única vez para a sala. |
@@ -206,7 +211,7 @@ yarn build
 
 ### Regra e balanceamento
 
-- **Personagem:** Flex, aluno de BSI, **sprite 3**, com habilidade ativa **Editar Terreno**. Uma adaptação de uma das ideias previamente consideradas para o personagem Rian, sem alterar o próprio Rian.
+- **Personagem:** Flex, aluno de BSI, **sprite 7**, com habilidade ativa **Editar Terreno**. Uma adaptação de uma das ideias previamente consideradas para o personagem Rian, sem alterar o próprio Rian.
 - **Comando:** tecla **E**, botão **LB/L1** ou botão **EDITAR** no HUD. Atua exclusivamente na **casa ortogonal imediatamente à frente**, conforme a última direção para a qual o personagem olhou; não atinge diagonais nem outras casas.
 - **Bloco destrutível (D):** remove imediatamente e revela o power-up original, caso exista. Não cria itens nem altera polaridade das mutações no Laboratório.
 - **Casa vazia:** cria um **bloco destrutível comum, sem power-up**. O bloco é desenhado e destruído por bombas exatamente como os blocos originais.
@@ -217,7 +222,7 @@ yarn build
 ### Rede e sincronização
 
 1. O cliente verifica a casa diante de Flex, a ocupação local por jogadores/bombas e se o bloco está se desfazendo; envia `flex_edit_request` com **apenas a ação esperada** (`place` ou `remove`), sem coordenadas.
-2. O servidor calcula a casa real usando a posição recebida da conexão do Flex e a direção validada no último `mv`. Valida sprite 3, vida, sala, todos prontos, stun, cooldown, tabuleiro, tipo de célula, ação esperada, posições dos jogadores e bombas recentemente posicionadas. Rejeita inconsistência entre o cliente e o tabuleiro **sem gastar recarga**.
+2. O servidor calcula a casa real usando a posição recebida da conexão do Flex e a direção validada no último `mv`. Valida sprite 7, vida, sala, todos prontos, stun, cooldown, tabuleiro, tipo de célula, ação esperada, posições dos jogadores e bombas recentemente posicionadas. Rejeita inconsistência entre o cliente e o tabuleiro **sem gastar recarga**.
 3. Ao aprovar, atualiza o tabuleiro compartilhado e envia `flex_edit_apply` para **todos os clientes da sala**, incluindo o tipo de operação, célula, revisão e tempo de recarga. Os clientes atualizam o bloco e a animação, de modo que uma parede criada ou removida valha para todos.
 4. Como as explosões de BomberIF ainda são simuladas em cada navegador, `flex_terrain_destroyed` comunica ao servidor o fim da animação de um bloco. Cada célula possui um número de revisão: **destruições de versões antigas não apagam blocos novos**. O evento `nb` original continua informando a coleta do power-up revelado.
 5. A identificação/posição de bombas é atualmente baseada nos eventos `pb`, com uma janela conservadora de 4 segundos (em bombas arremessadas, os navegadores fazem a validação física mais precisa). Isso não equivale a um servidor completamente autoritativo de física; testar especificamente corridas de eventos e bombas móveis.
@@ -235,7 +240,7 @@ yarn build
 | `client/src/game/entities/block.ts` | Bloco criado com a renderização/destruição original; notificação da destruição com revisão. |
 | `client/src/game/util/flex.ts` | Validação de jogadores e bombas na casa de destino, efeito pixel art. |
 | `client/src/game/components/canvas/index.tsx`, `client/src/services/socket.ts` | Broadcast aplicado a toda a sala, recarga e feedback visual. |
-| `client/src/site/components/lobby/characterSelect.tsx` | Nome/habilidade do Flex (sprite 3) e descrição das áreas lecionadas por Adriano (sprite 1). |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome/habilidade do Flex (sprite 7) e descrição das áreas lecionadas por Adriano (sprite 9). |
 | `server/test/flex.test.ts`, `server/package.json` | Testes de regras e servidor; script `yarn test:flex`. |
 | `GDD_BomberIF_Final` | Ficha do Flex, disciplinas do professor Adriano e contexto das habilidades. |
 

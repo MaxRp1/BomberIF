@@ -47,6 +47,8 @@ const handler:{[key:string]:Function|undefined} = {
   [ERRORS.LOBBY_NOT_READY]: () => {
     toast.warn('Todos os jogadores precisam marcar Pronto para começar', darkOptions)
   },
+  [ERRORS.HOST_ONLY]: () => { toast.warn('Somente o ADM da sala pode escolher o mapa e iniciar', darkOptions) },
+  [ERRORS.INVALID_MAP_SELECTION]: () => { toast.error('Seleção de mapa inválida', toastOptions) },
   [ERRORS.INVALID_CHARACTER_SELECTION]: () => {
     toast.error('Personagem inválido; selecione um personagem disponível', toastOptions)
   }

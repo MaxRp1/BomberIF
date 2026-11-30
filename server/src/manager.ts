@@ -1,3 +1,5 @@
+import { validMapChoice } from '#/mapSelection'
+import type { MapChoice } from '#/mapSelection'
 import { startFieldWhenReady } from '~/field'
 import { Server } from 'socket.io'
 import { ID_LENGTH, NICK, SPRITES } from '#/constants'
@@ -65,6 +67,17 @@ export function setLobbyReady(io: Server, socket: Socket, dto: LobbyReadyDTO) {
   broadcastLobby(io, socket)
 }
 
+export function previewLobbyMap(io:Server,socket:Socket,dto:{stage:unknown}){
+  if(!mayConfigureLobby(io,socket))return
+  const snapshot=updateLobbyFactory(io,socket.data.lobbyId)
+  if(!snapshot||snapshot.hostId!==socket.id)return socket.emit('error',ERRORS.HOST_ONLY)
+  if(!snapshot.mapSelection)return socket.emit('error',ERRORS.LOBBY_NOT_READY)
+  if(!validMapChoice(dto?.stage))return socket.emit('error',ERRORS.INVALID_MAP_SELECTION)
+  if(snapshot.mapSelection.stage===dto.stage)return
+  socket.data.mapPreview=dto.stage
+  broadcastLobby(io,socket)
+}
+
 export function createLobby (io : Server, socket : Socket) {
   if (socket.data.isPairing) return socket.emit('error', ERRORS.ALREADY_PAIRING)
   const lobbyId = generateId()
@@ -123,6 +136,12 @@ export async function joinRoom (io:Server, socket:Socket, dto:JoinRoomDTO) {
     return socket.emit('error', ERRORS.CREATE_ROOM_FAILED)
   }
 
+  const snapshot=updateLobbyFactory(io,lobbyId)
+  if(snapshot?.hostId!==socket.id)return socket.emit('error',ERRORS.HOST_ONLY)
+  const choice=dto.stage===undefined?null:dto.stage
+  if(!validMapChoice(choice)||(dto.fillRoom&&choice!==null))
+    return socket.emit('error',ERRORS.INVALID_MAP_SELECTION)
+
   // Bloqueia uma segunda requisição antes do primeiro await.
   // Todos precisarão marcar Pronto de novo na rodada seguinte.
   players.forEach(player => {
@@ -133,7 +152,7 @@ export async function joinRoom (io:Server, socket:Socket, dto:JoinRoomDTO) {
   io.to(lobbyId).emit('open_game')
 
   if (!dto.fillRoom || players.length === MAX_PLAYERS) {
-    return lobbyToRoom(io, socket, players)
+    return lobbyToRoom(io, socket, players, choice)
   }
   const found = await findRoom(io, players)
   if (!found) {
@@ -184,6 +203,7 @@ async function enterLobby (
   socket.data.isPairing = false
   socket.data.isReady = false
   socket.data.selectedSprite = null
+  socket.data.mapPreview = null
 
   // Zera antes de criar o DTO, para os demais verem o placar correto.
   if (previousLobbyId !== lobbyId) {
@@ -207,13 +227,13 @@ async function enterLobby (
 }
 
 
-async function lobbyToRoom (io : Server, socket : Socket, players : Socket[]) {
+async function lobbyToRoom (io : Server, socket : Socket, players : Socket[], choice:MapChoice) {
   const roomId = generateId()
   if (io.sockets.adapter.rooms.has(roomId)) {
     return socket.emit('error', ERRORS.CREATE_ROOM_FAILED)
   }
   await enterRoom(roomId, players)
-  return io.to(roomId).emit('start_game', startGameFactory(io, roomId))
+  return io.to(roomId).emit('start_game', startGameFactory(io, roomId, choice))
 }
 
 async function enterRoom (roomId : string, players : Socket[]) {

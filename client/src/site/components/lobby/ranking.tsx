@@ -12,13 +12,14 @@ import {
 
 interface LobbyRankingProps {
   players: LobbyDTO['players']
+  hostId?:string|null
 }
 
 /**
  * Placar da sala antes de iniciar a partida.
  * O servidor envia vitórias por socketId; apelidos repetidos são permitidos.
  */
-export default function LobbyRanking ({ players }: LobbyRankingProps) {
+export default function LobbyRanking ({ players,hostId }: LobbyRankingProps) {
   const ranking = players
     .map((player, order) => ({ ...player, order }))
     .sort((a, b) => b.wins - a.wins || a.order - b.order)
@@ -56,6 +57,7 @@ export default function LobbyRanking ({ players }: LobbyRankingProps) {
                   {player.nick ?? 'Jogador'}
                 </span>
                 {isMe && <small>VOCÊ</small>}
+                {player.socketId===hostId&&<small style={{color:'#ffcf80'}}>ADM</small>}
                 <span className="room-state">
                   <span className={player.ready ? 'ready' : 'pending'}>
                     {player.ready ? '● Pronto' : '○ Pendente'}

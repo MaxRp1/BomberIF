@@ -1,7 +1,9 @@
+import { lobbyHost, resolveMapChoice, validMapChoice } from '#/mapSelection'
+import type { MapChoice } from '#/mapSelection'
 import { initializeFieldRound } from '~/field'
 import { Server } from 'socket.io'
 import { assignLabPowerupMutations, canDropLabPowerup, LAB_ONLY_MUTATED_DROPS_FOR_TESTS } from '#/virus'
-import { BLASTS, BOMBS, BONUS, BONUSES, INITIAL_POSITION, SPRITES, STAGES } from '#/constants'
+import { BLASTS, BOMBS, BONUS, BONUSES, INITIAL_POSITION, SPRITES } from '#/constants'
 import {
   BlockDTO,
   GameStateDTO,
@@ -21,7 +23,8 @@ const SLOW_FLOOR_COUNT = 12
 // Estabelece os jogadores e o estado inicial do jogo
 export function startGameFactory (
   io: Server,
-  roomId: string
+  roomId: string,
+  mapChoice:MapChoice=null
 ): StartGameDTO | null {
 
   // Obtém os jogadores conectados à sala
@@ -75,7 +78,7 @@ export function startGameFactory (
   if (!players.length) return null
 
   // Cria o estado inicial da partida
-  const state = stateFactory()
+  const state = stateFactory(mapChoice)
 
   // Copia o mapa da rodada para validar todas as alterações de Flex.
   initializeFlexBoard(roomId,state)
@@ -105,7 +108,7 @@ export function updateLobbyFactory (io : Server, lobbyId : string) : LobbyDTO|nu
   const players:LobbyDTO['players'] = []
   for (const socketId of lobby) {
     const p:Socket|undefined = io.sockets.sockets.get(socketId)
-    if (!p) continue
+    if (!p || !p.connected || p.data.lobbyId!==lobbyId) continue
     players.push({
       nick: p.data.nick,
       socketId: p.id,
@@ -115,9 +118,19 @@ export function updateLobbyFactory (io : Server, lobbyId : string) : LobbyDTO|nu
     })
   }
   if (players.length) {
-    return {
-      lobbyId, players
+    // A ordem de entrada do Set do adaptador Socket.IO define o ADM.
+    const hostId=lobbyHost(players)
+    const host=hostId?io.sockets.sockets.get(hostId) as Socket|undefined:undefined
+    const canChoose=players.every(p=>p.ready)&&players.every(p=>
+      (io.sockets.sockets.get(p.socketId) as Socket|undefined)?.data.isPairing!==true)
+    if(!canChoose){
+      for(const p of players){
+        const peer=io.sockets.sockets.get(p.socketId) as Socket|undefined
+        if(peer)peer.data.mapPreview=null
+      }
     }
+    const stage=host?.data.mapPreview
+    return {lobbyId,players,hostId,mapSelection:canChoose?{stage:validMapChoice(stage)?stage:null}:null}
   }
   return null
 }
@@ -163,10 +176,10 @@ function slowFloorsFactory (
 }
 
 // estabelece o estado inicial do jogo
-function stateFactory () : GameStateDTO {
+function stateFactory (mapChoice:MapChoice=null) : GameStateDTO {
   // Sorteia entre Campo (0), Laboratório (1) e Refeitório (2).
   // As mutações continuam restritas ao Laboratório, quando ele for sorteado.
-  const stage: number = Math.floor(Math.random() * STAGES)
+  const stage=resolveMapChoice(mapChoice)
   const blocks = bonusFactory(blocksFactory(), stage)
 
   const blast = Math.floor(Math.random() * BLASTS)

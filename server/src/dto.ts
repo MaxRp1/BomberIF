@@ -1,3 +1,4 @@
+import type { MapChoice } from '#/mapSelection'
 import type { BacktrackPoint } from '#/backtracking'
 import type { SIDES } from '#/dto'
 
@@ -20,6 +21,7 @@ export interface PlayerDTO {
   spriteId: number
   selectedSprite: number|null
   isReady: boolean
+  mapPreview?: MapChoice
   playerX: number
   playerY: number
   alive: boolean

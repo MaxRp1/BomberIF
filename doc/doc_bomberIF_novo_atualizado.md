@@ -1,3 +1,11 @@
+## ADM e seleção de mapa (29/11/2026, em validação)
+
+- Branch feat/adm-selecao-mapas-2026-11-29 derivada da PR #23. Primeiro membro conectado do lobby (ordem de entrada no Set Socket.IO) é o ADM, identificado no placar. Se sair ou mudar de lobby, o próximo assume; ranking não altera essa ordem. Sem privilégios de combate, expulsão ou duplas nesta etapa.
+- Após todos marcarem Pronto, LobbyDTO contém hostId e mapSelection. Seletor abre automaticamente para todos; ADM navega por mouse, foco, clique/toque e setas esquerda/direita; outros acompanham prévia via lobby_map_preview. Voltar desmarca próprio Pronto e fecha seletor para todos; novo participante não pronto também invalida seleção. Prévia não inicia rodada.
+- Fundo usa recorte real de 240×224 dos PNGs de estágios, Canvas com image-rendering:pixelated; cobertura do viewport pode cortar bordas, miniaturas completas ficam no painel retrô. Aleatório mostra três cenários. Sem assets ou dependências novos.
+- Só ADM confirma join_room, servidor valida pertencimento, Pronto coletivo, ausência de pareamento e stage 0/1/2 ou null. Campo=0, Lab=1, Refeitório=2, null/ausente preserva sorteio uniforme. Escolha fixa não entra na fila legada fillRoom. Avisos de Lab/Campo e ready coletivo preservados.
+- Cinco novos testes escritos em server/test/lobby.test.ts e testes anteriores ajustados ao início pelo ADM. Execução, typecheck, builds e multiplayer pendentes. Sem merge/deploy.
+
 ## Campo — Aviso de partida (29/11/2026, em validação)
 
 - Antes do Campo (stage 0), o painel retrô explica Chuva de Bolas, Bola Perdida e Prorrogação, com mini-ícones pixelados, marcas vermelhas/amarelas e instruções de fuga. Primeira visita: até 12 s, botão ENTENDI; seguintes: versão compacta até 4 s, botão CONTINUAR. Chave localStorage bomberif.field-intro-seen.v1 separada da do Laboratório e fallback em memória.

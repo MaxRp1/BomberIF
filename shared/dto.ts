@@ -1,3 +1,5 @@
+import type { MapChoice } from './mapSelection'
+
 export type SIDES = 'U'|'L'|'D'|'R' // player side: up, left, down, right
 
 export interface BlockDTO {
@@ -130,6 +132,7 @@ export interface IceCandidateDTO {
 
 export interface JoinRoomDTO {
   fillRoom : boolean
+  stage?: MapChoice
 }
 
 export interface KillDTO {
@@ -162,6 +165,8 @@ export interface LobbyPlayerDTO extends UserDTO {
 export interface LobbyDTO {
   lobbyId : string
   players : LobbyPlayerDTO[]
+  hostId?: string|null
+  mapSelection?: {stage:MapChoice}|null
 }
 
 // Atualização incremental do placar após um resultado confirmado pelo servidor.

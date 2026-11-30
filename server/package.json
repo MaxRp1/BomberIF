@@ -31,7 +31,8 @@
     "test:rian": "ts-node --transpile-only -r tsconfig-paths/register test/rian.test.ts",
     "test:adriana": "ts-node --transpile-only -r tsconfig-paths/register test/adriana.test.ts",
     "test:victor": "ts-node --transpile-only -r tsconfig-paths/register test/victor.test.ts",
-    "test:field": "ts-node --transpile-only -r tsconfig-paths/register test/field.test.ts"
+    "test:field": "ts-node --transpile-only -r tsconfig-paths/register test/field.test.ts",
+    "test:field-intro": "ts-node --transpile-only -r tsconfig-paths/register test/fieldIntro.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

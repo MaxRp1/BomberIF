@@ -37,6 +37,7 @@ import { RankingPanel, RankingToggle } from './rankingStyle'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
 import LabIntro from '~/game/components/labIntro'
+import { FIELD_INTRO_STORAGE_KEY, fieldIntroModeForStage } from '#/fieldIntro'
 import VirusHud from './virusHud'
 import { getMutationHudPlacement } from './mutationHudLayout'
 import { fillMissingLabPowerupMutations, KICK_VIRUS_STUN_MS, LAB_ONLY_MUTATED_DROPS_FOR_TESTS } from '#/virus'
@@ -46,24 +47,27 @@ const RESULT_DISPLAY_MS = 5000
 interface LabIntroState {
   mode: LabIntroMode
   waiting: boolean
+  field: boolean
 }
 
 // Fallback em memória caso o navegador bloqueie localStorage.
 let labIntroSeenInPage = false
+let fieldIntroSeenInPage = false
 
-function hasSeenLabIntro(): boolean {
-  if (labIntroSeenInPage) return true
+function hasSeenLabIntro(field=false): boolean {
+  if (field?fieldIntroSeenInPage:labIntroSeenInPage) return true
   try {
-    return window.localStorage.getItem(LAB_INTRO_STORAGE_KEY) === '1'
+    return window.localStorage.getItem(field?FIELD_INTRO_STORAGE_KEY:LAB_INTRO_STORAGE_KEY) === '1'
   } catch {
     return false
   }
 }
 
-function rememberLabIntro(): void {
-  labIntroSeenInPage = true
+function rememberLabIntro(field=false): void {
+  if(field)fieldIntroSeenInPage=true
+  else labIntroSeenInPage = true
   try {
-    window.localStorage.setItem(LAB_INTRO_STORAGE_KEY, '1')
+    window.localStorage.setItem(field?FIELD_INTRO_STORAGE_KEY:LAB_INTRO_STORAGE_KEY, '1')
   } catch {
     // Em navegação privada, a versão curta vale ao menos nesta aba.
   }
@@ -90,6 +94,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const introFinishedRef = useRef(true)
   const readyEmittedRef = useRef(false)
   const introModeRef = useRef<LabIntroMode|null>(null)
+  const fieldIntroRef=useRef(false)
   const timeRef = useRef<{endGame:NodeJS.Timeout|undefined, gameLoop:NodeJS.Timer|undefined}>({endGame:undefined, gameLoop:undefined})
   const [context, setContext] = useState<CanvasRenderingContext2D>()
   const [state, setState] = useState<GameState>()
@@ -119,7 +124,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
 
   function finishLabIntro() {
     if (finishedRef.current || introFinishedRef.current || !introModeRef.current) return
-    if (introModeRef.current === 'full') rememberLabIntro()
+    if (introModeRef.current === 'full') rememberLabIntro(fieldIntroRef.current)
     introFinishedRef.current = true
     setLabIntro(current => current ? {...current, waiting:true} : null)
     maybeEmitReady()
@@ -200,10 +205,12 @@ function startGame (dto:StartGameDTO) {
   readyRef.current = 0
   readyEmittedRef.current = false
   assetsReadyRef.current = false
-  const mode = labIntroModeForStage(dto.state.stage, hasSeenLabIntro())
+  const field=dto.state.stage===FIELD_STAGE
+  fieldIntroRef.current=field
+  const mode=field?fieldIntroModeForStage(dto.state.stage,hasSeenLabIntro(true)):labIntroModeForStage(dto.state.stage,hasSeenLabIntro())
   introModeRef.current = mode
   introFinishedRef.current = mode === null
-  setLabIntro(mode ? {mode, waiting:false} : null)
+  setLabIntro(mode ? {mode, waiting:false, field} : null)
   setRoundResult(null)
 
   console.log('CLIENT STAGE:', dto.state.stage)
@@ -977,7 +984,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       </SkillButton>
     )}
     <VirusHud player={localPlayer} stage={state?.stage.name} placement={mutationHudPlacement} />
-    {labIntro && <LabIntro mode={labIntro.mode} waiting={labIntro.waiting} onContinue={finishLabIntro} />}
+    {labIntro && <LabIntro mode={labIntro.mode} waiting={labIntro.waiting} field={labIntro.field} onContinue={finishLabIntro} />}
     <Timer id='timer' />
     <canvas ref={canvasRef} width={240} height={208} style={style} />
     {roundResult && <RoundResult result={roundResult} myself={myself} />}

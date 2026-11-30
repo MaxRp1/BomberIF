@@ -159,8 +159,9 @@ export function onBacktrackConfirm(io:Server,socket:Socket,dto:BacktrackConfirmD
       socket.data.roomId !== pending.roomId) {
     return reject(socket,REASONS.unavailable)
   }
-  if (now < (socket.data.backtrackReadyAt ?? 0)) {
-    return reject(socket,REASONS.cooldown,socket.data.backtrackReadyAt-now)
+  const readyAt=socket.data.backtrackReadyAt ?? 0
+  if (now < readyAt) {
+    return reject(socket,REASONS.cooldown,readyAt-now)
   }
   const target=pending.point
   const current={x:socket.data.playerX,y:socket.data.playerY}

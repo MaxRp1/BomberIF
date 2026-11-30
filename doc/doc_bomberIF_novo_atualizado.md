@@ -1,3 +1,8 @@
+## Correção de typecheck — cooldown do Backtracking (30/11/2026)
+
+- Corrigido TS18048 em `onBacktrackConfirm`: o prazo opcional `backtrackReadyAt` é normalizado uma única vez em `readyAt` com fallback zero, usado tanto na condição como no cálculo do tempo restante. Sem mudança de cooldown, comportamento ou GDD.
+- O typecheck do Kali apontava somente esse erro na branch das habilidades antes da correção. Reexecutar `yarn typecheck`, `yarn test:backtracking` e `yarn build` para validar. A correção é propagada às branches dependentes de Campo e ADM.
+
 ## Correção da tipagem do estado do servidor (29/11/2026)
 
 - O comando `yarn dev` no Kali falhava com TS2339 em server/src/game.ts, pois PlayerDTO não declarava os atributos das habilidades empilhadas na PR #22.

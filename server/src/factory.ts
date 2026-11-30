@@ -177,8 +177,8 @@ function slowFloorsFactory (
 
 // estabelece o estado inicial do jogo
 function stateFactory (mapChoice:MapChoice=null) : GameStateDTO {
-  // Sorteia entre Campo (0), Laboratório (1) e Refeitório (2).
-  // As mutações continuam restritas ao Laboratório, quando ele for sorteado.
+  // Seleção fixa do ADM ou sorteio entre Campo (0), Laboratório (1) e Refeitório (2).
+  // As mutações continuam restritas ao Laboratório.
   const stage=resolveMapChoice(mapChoice)
   const blocks = bonusFactory(blocksFactory(), stage)
 

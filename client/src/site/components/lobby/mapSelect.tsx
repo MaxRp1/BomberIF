@@ -20,7 +20,8 @@ const Scene=styled.div<{ $random:boolean }>`
   position:fixed;inset:0;z-index:-2;display:grid;
   grid-template-columns:${p=>p.$random?'repeat(3,minmax(0,1fr))':'1fr'};
   background:#10151e;
-  canvas{width:100%;height:100%;object-fit:cover;image-rendering:pixelated;min-width:0;min-height:0;}
+  >div{min-width:0;min-height:0;overflow:hidden;}
+  canvas{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated;min-width:0;min-height:0;}
 `
 const Shade=styled.div`
   position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -87,7 +88,10 @@ export default function MapSelect({stage,isHost,hostName,onConfirm,onBack}:Props
   const [focus,setFocus]=useState<MapChoice>(stage)
   const last=useRef<MapChoice>(stage)
   const selected=isHost?focus:stage
-  useEffect(()=>{setFocus(stage);last.current=stage},[isHost,stage])
+  // A instância é recriada quando o ADM muda. Não sobrescrever foco local
+  // com ecos atrasados de movimentos anteriores do mouse.
+  const overlayRef=useRef<HTMLDivElement>(null)
+  useEffect(()=>{overlayRef.current?.focus()},[])
   const current=choices.find(c=>c.stage===selected)??choices[0]
   const choose=(next:MapChoice)=>{
     if(!isHost||last.current===next)return
@@ -95,15 +99,23 @@ export default function MapSelect({stage,isHost,hostName,onConfirm,onBack}:Props
     setFocus(next)
     emitLobbyMapPreview(next)
   }
-  return <Overlay role="dialog" aria-modal="true" aria-label="Seleção de mapa"
+  return <Overlay ref={overlayRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Seleção de mapa"
     onKeyDown={e=>{
+      if(e.key==='Escape'){e.preventDefault();onBack();return}
+      if(e.key==='Tab'){
+        const buttons=Array.from(overlayRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[])
+        if(buttons.length&&(document.activeElement===overlayRef.current||(!e.shiftKey&&document.activeElement===buttons[buttons.length-1])||(e.shiftKey&&document.activeElement===buttons[0]))){
+          e.preventDefault();(e.shiftKey?buttons[buttons.length-1]:buttons[0]).focus()
+        }
+        return
+      }
       if(!isHost||!['ArrowLeft','ArrowRight'].includes(e.key))return
       e.preventDefault()
       const i=choices.findIndex(c=>c.stage===selected)
       choose(choices[(i+(e.key==='ArrowRight'?1:choices.length-1))%choices.length].stage)
     }}>
     <Scene $random={selected===null}>
-      {[0,1,2].filter(s=>selected===null||s===selected).map(s=><ArenaImage key={s} stage={s}/>)}
+      {[0,1,2].map(s=><div key={s} style={{display:selected===null||s===selected?'block':'none'}}><ArenaImage stage={s}/></div>)}
     </Scene>
     <Shade/>
     <Head>

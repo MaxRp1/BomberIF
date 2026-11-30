@@ -123,7 +123,7 @@ export default function Lobby({ lobby }: LobbyProps) {
         </FooterHint>
       </FooterBar>
 
-      {mapOpen&&myself&&lobby.mapSelection&&<MapSelect key={lobby.lobbyId} stage={lobby.mapSelection.stage} isHost={isHost} hostName={host?.nick??'ADM'} onConfirm={handlePlay} onBack={()=>emitLobbyReady({ready:false})}/>}
+      {mapOpen&&myself&&lobby.mapSelection&&<MapSelect key={lobby.lobbyId+':'+lobby.hostId} stage={lobby.mapSelection.stage} isHost={isHost} hostName={host?.nick??'ADM'} onConfirm={handlePlay} onBack={()=>emitLobbyReady({ready:false})}/>}
       {selectionOpen && !mapOpen && (
         <CharacterSelect
           selected={mySprite}

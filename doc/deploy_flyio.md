@@ -3,7 +3,7 @@
 ## Estado da migração (01/12/2026)
 Aplicação `bomberif-maxrp1`, em São Paulo (`gru`), uma máquina shared CPU de 512 MB, porta interna 4000 e HTTPS no Fly Proxy. Deploy inicial realizado pelo responsável, máquina iniciada e health check 1/1 aprovado. GET /players/count retornou HTTP 200 e corpo 0; logs registraram requisições do frontend local. O responsável confirmou que a gameplay funciona normalmente no Fly.io. Isso não substitui a execução integral das suítes ou teste de carga de quatro jogadores.
 
-O PR #25 passa a configurar o Fly.io como endpoint padrão de produção. A mudança só alcança os jogadores após compilar e publicar o frontend; não é necessário redeploy do backend apenas pela alteração de URL. Build de produção aprovado no Kali em 01/12/2026 (CRACO, 6,82 s, avisos não bloqueantes). O responsável confirmou a presença do hostname Fly.io em main.23c53583.js e seu source map; nenhuma referência ao hostname Render foi encontrada pelo grep no diretório build/static/js. Merge e publicação autorizados. A validação da versão pública e desativação do Render continuam pendentes.
+O PR #25 passa a configurar o Fly.io como endpoint padrão de produção. A mudança só alcança os jogadores após compilar e publicar o frontend; não é necessário redeploy do backend apenas pela alteração de URL. Build de produção aprovado no Kali em 01/12/2026 (CRACO, 6,82 s, avisos não bloqueantes). O responsável confirmou a presença do hostname Fly.io em main.23c53583.js e seu source map; nenhuma referência ao hostname Render foi encontrada pelo grep no diretório build/static/js. Merge autorizado e concluído na main pelo PR #25 (7d6e0b4). Publicação autorizada; o bundle validado está na VM do responsável e ainda precisa ser enviado à branch client. A validação da versão pública e desativação do Render continuam pendentes.
 
 ## Pré-requisitos
 - Conta Fly.io e custos conferidos no painel Billing; flyctl autenticado localmente (não compartilhar token).
@@ -31,7 +31,7 @@ cd client
 REACT_APP_SERVER_URL=https://bomberif-maxrp1.fly.dev yarn dev
 ```
 
-Após merge autorizado do PR #25, atualizar main, conferir ausência de overrides em ambiente e arquivos .env, e compilar o cliente:
+Para novos builds após o merge do PR #25, atualizar main, conferir ausência de overrides em ambiente e arquivos .env, e compilar o cliente. O build já validado em 01/12/2026 pode ser publicado sem recompilar: as alterações posteriores à compilação foram exclusivamente documentais.
 ```bash
 git switch main
 git pull --ff-only origin main

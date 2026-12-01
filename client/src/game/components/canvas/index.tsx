@@ -1,3 +1,5 @@
+import { FIELD_STAGE, FieldWarningDTO, FieldImpactDTO, FieldOvertimeDTO } from '#/field'
+import { newFieldVisual, acceptFieldWarning, applyFieldImpact, drawFieldVisual } from '~/game/util/field'
 import { VICTOR_SPRITE_ID, confirmedVictorFuse } from '#/victor'
 import { ADRIANA_SPRITE_ID } from '#/adriana'
 import type { AdrianaRotationDTO } from '#/dto'
@@ -35,6 +37,7 @@ import { RankingPanel, RankingToggle } from './rankingStyle'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
 import LabIntro from '~/game/components/labIntro'
+import { FIELD_INTRO_STORAGE_KEY, fieldIntroModeForStage } from '#/fieldIntro'
 import VirusHud from './virusHud'
 import { getMutationHudPlacement } from './mutationHudLayout'
 import { fillMissingLabPowerupMutations, KICK_VIRUS_STUN_MS, LAB_ONLY_MUTATED_DROPS_FOR_TESTS } from '#/virus'
@@ -44,24 +47,27 @@ const RESULT_DISPLAY_MS = 5000
 interface LabIntroState {
   mode: LabIntroMode
   waiting: boolean
+  field: boolean
 }
 
 // Fallback em memória caso o navegador bloqueie localStorage.
 let labIntroSeenInPage = false
+let fieldIntroSeenInPage = false
 
-function hasSeenLabIntro(): boolean {
-  if (labIntroSeenInPage) return true
+function hasSeenLabIntro(field=false): boolean {
+  if (field?fieldIntroSeenInPage:labIntroSeenInPage) return true
   try {
-    return window.localStorage.getItem(LAB_INTRO_STORAGE_KEY) === '1'
+    return window.localStorage.getItem(field?FIELD_INTRO_STORAGE_KEY:LAB_INTRO_STORAGE_KEY) === '1'
   } catch {
     return false
   }
 }
 
-function rememberLabIntro(): void {
-  labIntroSeenInPage = true
+function rememberLabIntro(field=false): void {
+  if(field)fieldIntroSeenInPage=true
+  else labIntroSeenInPage = true
   try {
-    window.localStorage.setItem(LAB_INTRO_STORAGE_KEY, '1')
+    window.localStorage.setItem(field?FIELD_INTRO_STORAGE_KEY:LAB_INTRO_STORAGE_KEY, '1')
   } catch {
     // Em navegação privada, a versão curta vale ao menos nesta aba.
   }
@@ -82,11 +88,13 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const cacheEventsSeenRef = useRef<Set<number>>(new Set())
   const rianEpochRef = useRef(0)
   const roomIdRef = useRef('')
+  const fieldVisualRef=useRef(newFieldVisual())
   const finishedRef = useRef(false)
   const assetsReadyRef = useRef(false)
   const introFinishedRef = useRef(true)
   const readyEmittedRef = useRef(false)
   const introModeRef = useRef<LabIntroMode|null>(null)
+  const fieldIntroRef=useRef(false)
   const timeRef = useRef<{endGame:NodeJS.Timeout|undefined, gameLoop:NodeJS.Timer|undefined}>({endGame:undefined, gameLoop:undefined})
   const [context, setContext] = useState<CanvasRenderingContext2D>()
   const [state, setState] = useState<GameState>()
@@ -116,7 +124,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
 
   function finishLabIntro() {
     if (finishedRef.current || introFinishedRef.current || !introModeRef.current) return
-    if (introModeRef.current === 'full') rememberLabIntro()
+    if (introModeRef.current === 'full') rememberLabIntro(fieldIntroRef.current)
     introFinishedRef.current = true
     setLabIntro(current => current ? {...current, waiting:true} : null)
     maybeEmitReady()
@@ -168,6 +176,7 @@ function render () {
     drawFlexEdits(context,state,Date.now())
     drawAdrianoCache(context,state,Date.now())
     drawRianGarbage(context,state,Date.now())
+    if(state.stage.name===FIELD_STAGE)drawFieldVisual(context,fieldVisualRef.current)
     const now=Date.now()
     for(const p of state.players.players){
       if(!p.active||!p.isAdriana||now>=p.adrianaRotationUntil)continue
@@ -187,6 +196,7 @@ function startGame (dto:StartGameDTO) {
   socket.off('start_game', startGame)
 
   roomIdRef.current = dto.roomId
+  fieldVisualRef.current=newFieldVisual()
   cacheEventsSeenRef.current.clear()
   rianEpochRef.current=0
   setGarbageEpoch(0)
@@ -195,10 +205,12 @@ function startGame (dto:StartGameDTO) {
   readyRef.current = 0
   readyEmittedRef.current = false
   assetsReadyRef.current = false
-  const mode = labIntroModeForStage(dto.state.stage, hasSeenLabIntro())
+  const field=dto.state.stage===FIELD_STAGE
+  fieldIntroRef.current=field
+  const mode=field?fieldIntroModeForStage(dto.state.stage,hasSeenLabIntro(true)):labIntroModeForStage(dto.state.stage,hasSeenLabIntro())
   introModeRef.current = mode
   introFinishedRef.current = mode === null
-  setLabIntro(mode ? {mode, waiting:false} : null)
+  setLabIntro(mode ? {mode, waiting:false, field} : null)
   setRoundResult(null)
 
   console.log('CLIENT STAGE:', dto.state.stage)
@@ -602,6 +614,23 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     frank.consumeExtraLife()
   }
 
+  function validFieldEvent(dto:{roomId:string}){
+    return !!state&&state.stage.name===FIELD_STAGE&&!finishedRef.current&&dto?.roomId===roomIdRef.current
+  }
+  function onFieldWarning(dto:FieldWarningDTO){
+    if(validFieldEvent(dto))acceptFieldWarning(fieldVisualRef.current,dto)
+  }
+  function onFieldImpact(dto:FieldImpactDTO){
+    if(state&&validFieldEvent(dto)&&state.players.myself)applyFieldImpact(state,fieldVisualRef.current,dto)
+  }
+  function onFieldOvertime(dto:FieldOvertimeDTO){
+    if(!validFieldEvent(dto))return
+    const v=fieldVisualRef.current
+    if(dto.level<=v.overtimeLevel)return
+    v.overtimeLevel=dto.level
+    v.overtimeUntil=Date.now()+3000
+  }
+
   function onIhmResult (dto:IhmResultDTO) {
     // Para IHM do Laboratório, a morte já foi validada pelo servidor.
     // Quando a vítima é o próprio navegador, o antigo onKill a ignoraria.
@@ -619,6 +648,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     if (!state || !roomIdRef.current || dto.roomId !== roomIdRef.current) return
     if (finishedRef.current) return
     finishedRef.current = true
+    fieldVisualRef.current=newFieldVisual()
     setLabIntro(null)
 
     // Congela a arena, os controles e o temporizador para ambos os jogadores.
@@ -664,6 +694,9 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('adriano_cache_share', onAdrianoCacheShare)
     socket.on('kl', onKill)
     socket.on('ihm_result', onIhmResult)
+    socket.on('field_warning', onFieldWarning)
+    socket.on('field_impact', onFieldImpact)
+    socket.on('field_overtime', onFieldOvertime)
     socket.on('frank_life_used', onFrankLifeUsed)
     socket.on('round_result', onRoundResult)
     socket.on('wins_update', onWinsUpdate)
@@ -695,6 +728,9 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('adriano_cache_share', onAdrianoCacheShare)
       socket.off('kl', onKill)
       socket.off('ihm_result', onIhmResult)
+      socket.off('field_warning', onFieldWarning)
+      socket.off('field_impact', onFieldImpact)
+      socket.off('field_overtime', onFieldOvertime)
       socket.off('frank_life_used', onFrankLifeUsed)
       socket.off('round_result', onRoundResult)
       socket.off('wins_update', onWinsUpdate)
@@ -948,7 +984,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       </SkillButton>
     )}
     <VirusHud player={localPlayer} stage={state?.stage.name} placement={mutationHudPlacement} />
-    {labIntro && <LabIntro mode={labIntro.mode} waiting={labIntro.waiting} onContinue={finishLabIntro} />}
+    {labIntro && <LabIntro mode={labIntro.mode} waiting={labIntro.waiting} field={labIntro.field} onContinue={finishLabIntro} />}
     <Timer id='timer' />
     <canvas ref={canvasRef} width={240} height={208} style={style} />
     {roundResult && <RoundResult result={roundResult} myself={myself} />}

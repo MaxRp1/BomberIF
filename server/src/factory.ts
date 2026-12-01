@@ -1,3 +1,4 @@
+import { initializeFieldRound } from '~/field'
 import { Server } from 'socket.io'
 import { assignLabPowerupMutations, canDropLabPowerup, LAB_ONLY_MUTATED_DROPS_FOR_TESTS } from '#/virus'
 import { BLASTS, BOMBS, BONUS, BONUSES, INITIAL_POSITION, SPRITES, STAGES } from '#/constants'
@@ -92,6 +93,7 @@ export function startGameFactory (
 
   // Inicializa o acompanhamento de vitórias da rodada
   beginRankingRound(roomId, playerIds, state)
+  initializeFieldRound(roomId,state.stage,playerIds)
 
   return { roomId, players, state }
 }

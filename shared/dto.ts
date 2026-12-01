@@ -6,6 +6,7 @@ export interface BlockDTO {
   t  : 'D'|'I'         // block type: destructible or indestructible
   x  : number          // block x position
   y  : number          // block y position
+  flexVersion ?: number // edição de terreno: revisão para evitar confirmação atrasada
 }
 
 export interface CallAnswerDTO {
@@ -34,6 +35,40 @@ export interface FlingBombDTO {
 // Tecla E, botão LB/L1 ou botão na tela -> servidor.
 export interface StunFireDTO {
   s: SIDES
+}
+
+/** Joselice (sprite 6): cura sincronizada e autorizada pelo servidor. */
+export interface JoseliceCleanseApplyDTO {
+  roomId: string
+  p: number
+  cooldownMs: number
+}
+export interface JoseliceCleanseRejectDTO {
+  reason: 'cooldown'|'unavailable'
+  remainingMs?: number
+}
+
+/** Valkenedy: o cliente solicita, o servidor oferece a posição histórica,
+ * e a confirmação só é enviada após validar colisões no mapa local. */
+export interface BacktrackOfferDTO {
+  token: number
+  x: number
+  y: number
+}
+export interface BacktrackConfirmDTO {
+  token: number
+}
+export interface BacktrackApplyDTO {
+  roomId: string
+  p: number
+  x: number
+  y: number
+  epoch: number
+  cooldownMs: number
+}
+export interface BacktrackRejectDTO {
+  reason: 'unavailable'|'no_history'|'too_far'|'not_safe'|'cooldown'|'busy'
+  remainingMs?: number
 }
 
 // Disparo autorizado pelo servidor -> todos na partida.
@@ -162,13 +197,69 @@ export interface MoveDTO {
   x : number // player x position
   y : number // player y position
   v ?: number // modificador total de velocidade, inclusive Grafo, para clientes remotos
+  q ?: number // geração de movimento após o Backtracking; descarta pacotes antigos
 }
 
 export interface NullifyBlockDTO {
   a : [number, number] // block axes
 }
 
+export interface RianGcApplyDTO {
+  roomId: string
+  p: number
+  epoch: number
+  cooldownMs: number
+  bombIds: string[]
+}
+export interface RianGcRejectDTO {
+  reason: 'unavailable'|'cooldown'|'empty'
+  remainingMs?: number
+}
+export interface RianBombRejectDTO {
+  id: string
+}
+
+// Um item realmente coletado (validado pela grade do servidor) é
+// replicado UMA vez para cada Adriano vivo, sem reemitir eventos de coleta.
+export interface AdrianoCacheShareDTO {
+  roomId: string
+  collector: number
+  sequence: number
+  b: 1|2|3|4|5|6|7|8
+  mutation: 'normal'|'buff'
+}
+
+export interface FlexEditRequestDTO {
+  expected: 'place'|'remove'
+}
+export interface FlexTerrainDestroyedDTO {
+  a: [number,number]
+  revision: number
+}
+export interface FlexEditApplyDTO {
+  roomId: string
+  p: number
+  a: [number,number]
+  mode: 'place'|'remove'
+  revision: number
+  cooldownMs: number
+}
+export interface FlexEditRejectDTO {
+  reason: 'unavailable'|'blocked'|'occupied'|'cooldown'
+  remainingMs?: number
+}
+
+export interface AdrianaRotationDTO {
+  roomId: string
+  p: number
+  activeMs: number
+  readyInMs: number
+}
+
 export interface PlaceBombDTO {
+  victorFuseMs ?: number // sorteado pelo servidor uma vez por bomba de Victor
+  diagonal ?: boolean // definido pelo servidor ao colocar a bomba
+  gcEpoch ?: number // geração da limpeza de Rian: rejeita PB atrasado
   a : [number, number] // bomb axes
   i : string           // bomb id
   p : number           // player index

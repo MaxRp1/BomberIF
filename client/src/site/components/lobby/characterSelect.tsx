@@ -1,3 +1,7 @@
+import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
+import { RIAN_SPRITE_ID } from '#/rian'
+import { FLEX_SPRITE_ID } from '#/flex'
+import { ADRIANA_SPRITE_ID } from '#/adriana'
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { SPRITES } from '#/constants'
@@ -10,6 +14,14 @@ import {
 } from './characterSelectStyle'
 
 const LABELS: Record<number, { name: string; ability: string }> = {
+  [ADRIANA_SPRITE_ID]: { name: 'Adriana', ability: 'Rotação de Base: durante 8 segundos, as bombas colocadas explodem nas diagonais. Depois, recarga de 15 segundos (E / LB / L1).' },
+  5: { name: 'Victor', ability: 'Rock de Garagem (passiva): cada bomba tem um tempo de detonação aleatório: 1,5s, 2s, 3s, 4s ou 4,5s. Nem Victor sabe qual foi sorteado.' },
+  [RIAN_SPRITE_ID]: { name: 'Rian', ability: 'Garbage Collector: elimina instantaneamente todas as bombas armadas da arena, sem explosões; recarga de 25 segundos (E / LB / L1).' },
+  [ADRIANO_SPRITE_ID]: { name: 'Adriano', ability: 'Cache Compartilhado (passiva): copia automaticamente os power-ups positivos coletados por TODOS os jogadores da sala, inclusive buffs do Laboratório. Sem recarga e sem copiar vírus.' },
+  [FLEX_SPRITE_ID]: { name: 'Flex', ability: 'Editar Terreno: remove um bloco destrutível ou cria um bloco na casa vazia à frente. Recarga de 15 segundos (E / LB / L1).' },
+  6: { name: 'Joselice', ability: 'Recurso Deferido: remove todas as penalidades ativas, inclusive atordoamento, com recarga de 15 segundos (E / LB / L1).' },
+  0: { name: 'Valkenedy', ability: 'Backtracking: retorna à posição de 3 segundos atrás, até 4 casas, com recarga de 20 segundos (E / LB / L1). Não desfaz bombas ou itens.' },
+  4: { name: 'Arthur', ability: 'Cola de Prova: revela discretamente os power-ups escondidos em blocos próximos (até 2 casas), sem mostrar se a mutação é boa ou ruim.' },
   2: { name: 'Proença', ability: 'Explosão acelerada e visão do alcance das bombas.' },
   8: { name: 'Mamedes', ability: 'Projétil que atordoa outro jogador por 2 segundos.' },
   10: { name: 'Frank', ability: 'Sobrevive à primeira explosão fatal da rodada.' },

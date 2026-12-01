@@ -1,6 +1,15 @@
+import { VICTOR_SPRITE_ID, confirmedVictorFuse } from '#/victor'
+import { ADRIANA_SPRITE_ID } from '#/adriana'
+import type { AdrianaRotationDTO } from '#/dto'
 import { useEffect, useRef, useState } from 'react'
+import { LAB_INTRO_STORAGE_KEY, LabIntroMode, labIntroModeForStage, mayAnnounceRoundReady } from '#/labIntro'
 import { FRANK_SPRITE_ID, OVERCLOCK_DETONATION_MULTIPLIER, STUN_COOLDOWN_MS } from '#/constants'
-import { FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
+import { VALKENEDY_SPRITE_ID } from '#/backtracking'
+import { JOSELICE_SPRITE_ID } from '#/joselice'
+import { FLEX_SPRITE_ID, flexBlockDTO } from '#/flex'
+import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
+import { RIAN_SPRITE_ID, RIAN_GC_FLASH_MS } from '#/rian'
+import { AdrianoCacheShareDTO, RianGcApplyDTO, RianGcRejectDTO, RianBombRejectDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory } from '~/game/entities/block'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
 import { EntitiesFactory } from '~/game/entities/factory'
@@ -12,18 +21,51 @@ import { TimerFactory } from '~/game/entities/timer'
 import { playBombSound } from '~/game/sound/bomb'
 import { playWinSound, stopWinSound } from '~/game/sound/win'
 import { Assets } from '~/game/util/assets'
-import { socket } from '~/services/socket'
+import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setGarbageEpoch, setMovementEpoch, socket } from '~/services/socket'
 import { Pairing, SkillButton, Timer } from './style'
 import { SlowFloorsFactory } from '~/game/entities/slowFloor'
 import { renderExplosionPreview } from '~/game/util/explosionPreview'
+import { renderArthurHiddenBonuses } from '~/game/util/arthurVision'
+import { drawBacktrackFlash, isBacktrackDestinationSafe } from '~/game/util/backtracking'
+import { drawJoseliceCleanse } from '~/game/util/joseliceVisual'
+import { drawFlexEdits } from '~/game/util/flex'
+import { discardArmedBombs, drawRianGarbage } from '~/game/util/rianGarbage'
+import { applyAdrianoCache, CACHE_FLASH_DURATION_MS, drawAdrianoCache } from '~/game/util/adrianoCache'
 import { RankingPanel, RankingToggle } from './rankingStyle'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
+import LabIntro from '~/game/components/labIntro'
 import VirusHud from './virusHud'
 import { getMutationHudPlacement } from './mutationHudLayout'
 import { fillMissingLabPowerupMutations, KICK_VIRUS_STUN_MS, LAB_ONLY_MUTATED_DROPS_FOR_TESTS } from '#/virus'
 
 const RESULT_DISPLAY_MS = 5000
+
+interface LabIntroState {
+  mode: LabIntroMode
+  waiting: boolean
+}
+
+// Fallback em memória caso o navegador bloqueie localStorage.
+let labIntroSeenInPage = false
+
+function hasSeenLabIntro(): boolean {
+  if (labIntroSeenInPage) return true
+  try {
+    return window.localStorage.getItem(LAB_INTRO_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function rememberLabIntro(): void {
+  labIntroSeenInPage = true
+  try {
+    window.localStorage.setItem(LAB_INTRO_STORAGE_KEY, '1')
+  } catch {
+    // Em navegação privada, a versão curta vale ao menos nesta aba.
+  }
+}
 
 interface CanvasProps {
   myself : number|null
@@ -37,18 +79,48 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const readyRef = useRef(0)
+  const cacheEventsSeenRef = useRef<Set<number>>(new Set())
+  const rianEpochRef = useRef(0)
   const roomIdRef = useRef('')
   const finishedRef = useRef(false)
+  const assetsReadyRef = useRef(false)
+  const introFinishedRef = useRef(true)
+  const readyEmittedRef = useRef(false)
+  const introModeRef = useRef<LabIntroMode|null>(null)
   const timeRef = useRef<{endGame:NodeJS.Timeout|undefined, gameLoop:NodeJS.Timer|undefined}>({endGame:undefined, gameLoop:undefined})
   const [context, setContext] = useState<CanvasRenderingContext2D>()
   const [state, setState] = useState<GameState>()
   const [roundResult, setRoundResult] = useState<RoundResultDTO|null>(null)
+  const [labIntro, setLabIntro] = useState<LabIntroState|null>(null)
   const [victories, setVictories] = useState<number[]>([])
   const [rankingWidth, setRankingWidth] = useState(0)
   const [rankingOpen, setRankingOpen] = useState(false)
   const [skillRemaining, setSkillRemaining] = useState(0)
+  const [rotationRemaining,setRotationRemaining]=useState(0)
   const [stunRemaining, setStunRemaining] = useState(0)
   const [skillActive, setSkillActive] = useState(false)
+  const [backtrackStatus, setBacktrackStatus] = useState('')
+  const [cleanseStatus, setCleanseStatus] = useState('')
+  const [flexStatus, setFlexStatus] = useState('')
+  const [rianStatus, setRianStatus] = useState('')
+
+  // Cada cliente envia ready apenas uma vez, depois de carregar recursos
+  // e concluir seu aviso. A rodada começa no evento coletivo ready.
+  function maybeEmitReady() {
+    if (finishedRef.current || !mayAnnounceRoundReady(
+      assetsReadyRef.current, introFinishedRef.current, readyEmittedRef.current
+    )) return
+    readyEmittedRef.current = true
+    emitReady()
+  }
+
+  function finishLabIntro() {
+    if (finishedRef.current || introFinishedRef.current || !introModeRef.current) return
+    if (introModeRef.current === 'full') rememberLabIntro()
+    introFinishedRef.current = true
+    setLabIntro(current => current ? {...current, waiting:true} : null)
+    maybeEmitReady()
+  }
 
   function gameLoop () {
     try {
@@ -79,6 +151,8 @@ function render () {
   state?.slowFloors.render(context)
   state?.blocks.render(context, state)
   renderExplosionPreview(context!, state!)
+  // Cola de Prova aparece somente no canvas do Arthur local, inclusive após o tutorial.
+  if (state) renderArthurHiddenBonuses(context, state)
 
   if (state!.players.players.find(p => p.holding)) {
     state?.players.render(context)
@@ -88,14 +162,43 @@ function render () {
     state?.entities.render(context)
     state?.players.render(context)
   }
+  if (state) {
+    drawBacktrackFlash(context,state,Date.now())
+    drawJoseliceCleanse(context,state,Date.now())
+    drawFlexEdits(context,state,Date.now())
+    drawAdrianoCache(context,state,Date.now())
+    drawRianGarbage(context,state,Date.now())
+    const now=Date.now()
+    for(const p of state.players.players){
+      if(!p.active||!p.isAdriana||now>=p.adrianaRotationUntil)continue
+      context.save()
+      context.fillStyle='#83eaff'
+      const x=Math.round(p.x),y=Math.round(p.y)
+      for(let i=0;i<5;i++){
+        context.fillRect(x+6+i,y-5+i,1,1)
+        context.fillRect(x+10-i,y-5+i,1,1)
+      }
+      context.restore()
+    }
+  }
 }
 
 function startGame (dto:StartGameDTO) {
   socket.off('start_game', startGame)
 
   roomIdRef.current = dto.roomId
+  cacheEventsSeenRef.current.clear()
+  rianEpochRef.current=0
+  setGarbageEpoch(0)
+  setMovementEpoch(0)
   finishedRef.current = false
   readyRef.current = 0
+  readyEmittedRef.current = false
+  assetsReadyRef.current = false
+  const mode = labIntroModeForStage(dto.state.stage, hasSeenLabIntro())
+  introModeRef.current = mode
+  introFinishedRef.current = mode === null
+  setLabIntro(mode ? {mode, waiting:false} : null)
   setRoundResult(null)
 
   console.log('CLIENT STAGE:', dto.state.stage)
@@ -123,6 +226,11 @@ function startGame (dto:StartGameDTO) {
   setVictories(dto.players.map(p => p.wins ?? 0))
   setSkillActive(false)
   setSkillRemaining(0)
+  setBacktrackStatus('')
+  setCleanseStatus('')
+  setFlexStatus('')
+  setRianStatus('')
+  setRotationRemaining(0)
   setStunRemaining(0)
 }
 
@@ -142,6 +250,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     if (!state) return
     if (readyRef.current < state.players.players.length) return
     socket.off('ready', onReady)
+    setLabIntro(null)
     const timer = TimerFactory()
     timer.start()
     state.entities.add(timer)
@@ -157,8 +266,22 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onPlaceBomb (dto:PlaceBombDTO) {
-    if (dto.p === myself) return
     if (!state) return
+    if (dto.p === myself) {
+      // Corrige a geometria/tempo local pelo eco antes de permitir dano.
+      const local=state.players.myself
+      const bomb=state.entities.get(dto.i) as Bomb|undefined
+      if(local&&(local.isAdriana||local.spriteId===VICTOR_SPRITE_ID)&&bomb?.armed&&!bomb.rotationConfirmed&&bomb.ownerIndex===dto.p){
+        bomb.diagonal=dto.diagonal===true
+        if(local.spriteId===VICTOR_SPRITE_ID){
+          bomb.victorFuseMs=confirmedVictorFuse(dto.victorFuseMs)
+          bomb.setDetonation()
+        }
+        bomb.rotationConfirmed=true
+        if(bomb.rotationDetonationPending||Date.now()>=bomb.detonateTime)bomb.detonate(state)
+      }
+      return
+    }
   
     const owner = state.players.players[dto.p]
   
@@ -167,6 +290,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       id: dto.i,
       playerIndex: dto.p,
       reach: dto.r,
+      diagonal: dto.diagonal===true,
+      victorFuseMs: owner?.spriteId===VICTOR_SPRITE_ID ? confirmedVictorFuse(dto.victorFuseMs) : undefined,
       x: dto.x,
       y: dto.y,
       detonationMultiplier: owner?.hasOverclock ? OVERCLOCK_DETONATION_MULTIPLIER : 1
@@ -233,6 +358,217 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     state?.blocks.destroyBlock(dto.a)
   }
 
+  // O servidor anuncia a coleta positiva APENAS uma vez; a cópia
+  // não coleta o item nem gera um novo aviso (sem recursão).
+  function onAdrianoCacheShare(dto:AdrianoCacheShareDTO) {
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
+       !Number.isSafeInteger(dto.sequence)||dto.sequence<=0||
+       cacheEventsSeenRef.current.has(dto.sequence))return
+    cacheEventsSeenRef.current.add(dto.sequence)
+    const now=Date.now()
+    for(const p of state.players.players) {
+      if(!p.active||p.spriteId!==ADRIANO_SPRITE_ID||p.index===dto.collector)continue
+      if(p.myself){
+        applyAdrianoCache(state,dto)
+      } else {
+        // Apenas o brilho precisa ser replicado nas cópias remotas;
+        // o efeito real é aplicado na instância proprietária.
+        p.cacheFlashUntil=now+CACHE_FLASH_DURATION_MS
+      }
+    }
+  }
+
+  // O servidor oferece a posição histórica; o próprio cliente confere
+  // blocos, bombas e rivais ANTES de autorizar a teletransposição.
+  function onBacktrackOffer(dto:BacktrackOfferDTO) {
+    const player=state?.players.myself
+    if (!player?.isValkenedy || !player.active || !player.backtrackPending ||
+        !state || finishedRef.current || !Number.isSafeInteger(dto?.token)) {
+      if (dto && Number.isSafeInteger(dto.token)) emitBacktrackCancel({token:dto.token})
+      return
+    }
+    if (!isBacktrackDestinationSafe(state,dto.x,dto.y)) {
+      emitBacktrackCancel({token:dto.token})
+      return
+    }
+    emitBacktrackConfirm({token:dto.token})
+  }
+
+  function onBacktrackReject(dto:BacktrackRejectDTO) {
+    const player=state?.players.myself
+    if (!player?.isValkenedy) return
+    player.backtrackPending=false
+    // Uma rejeição também deve destravar a movimentação imediatamente.
+    player.refreshMovement()
+    const now=Date.now()
+    if (dto.reason==='cooldown' && typeof dto.remainingMs==='number') {
+      player.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    }
+    const messages:Record<BacktrackRejectDTO['reason'],string> = {
+      cooldown:'EM RECARGA',no_history:'SEM HISTÓRICO',too_far:'LONGE DEMAIS',
+      not_safe:'CAMINHO BLOQUEADO',busy:'PROCESSANDO',unavailable:'INDISPONÍVEL'
+    }
+    player.backtrackNotice=messages[dto.reason] || 'INDISPONÍVEL'
+    player.backtrackNoticeUntil=now+1700
+  }
+
+  function onBacktrackApply(dto:BacktrackApplyDTO) {
+    if (!state || finishedRef.current || dto.roomId!==roomIdRef.current) return
+    if (!Number.isInteger(dto.p) || !Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
+    const player=state.players.players[dto.p]
+    if (!player?.isValkenedy || player.spriteId!==VALKENEDY_SPRITE_ID) return
+    if (dto.p===myself) setMovementEpoch(dto.epoch)
+    player.applyBacktrack(dto)
+    if (dto.p===myself) {
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setBacktrackStatus('RETORNO CONCLUÍDO')
+    }
+  }
+
+  function onAdrianaRotationApply(dto:AdrianaRotationDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const p=state.players.players[dto.p]
+    if(!p?.isAdriana||p.spriteId!==ADRIANA_SPRITE_ID||!p.active)return
+    const now=Date.now()
+    p.adrianaRotationUntil=now+Math.max(0,dto.activeMs)
+    p.skillReadyAt=now+Math.max(0,dto.readyInMs)
+    p.adrianaPending=false
+    if(dto.p===myself){
+      setRotationRemaining(Math.ceil(dto.activeMs/1000))
+      setSkillRemaining(0)
+    }
+  }
+  function onAdrianaRotationReject(dto:AdrianaRotationDTO){
+    const p=state?.players.myself
+    if(!p?.isAdriana||!p.active||!dto||dto.roomId!==roomIdRef.current||dto.p!==p.index)return
+    p.adrianaPending=false
+    const now=Date.now()
+    p.adrianaRotationUntil=now+Math.max(0,dto.activeMs)
+    p.skillReadyAt=now+Math.max(0,dto.readyInMs)
+  }
+  // O GC do Rian descarta bombas, mas nunca produz Blast/dano.
+  // A geração também impede que um pacote antigo PB recrie uma bomba
+  // depois da varredura; só os PBs da nova geração serão aceitos.
+  function onRianGcApply(dto:RianGcApplyDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
+       !Number.isInteger(dto.p)||!Number.isSafeInteger(dto.epoch)||
+       dto.epoch<=rianEpochRef.current||!Array.isArray(dto.bombIds))return
+    const rian=state.players.players[dto.p]
+    if(!rian?.isRian||rian.spriteId!==RIAN_SPRITE_ID)return
+    rianEpochRef.current=dto.epoch
+    setGarbageEpoch(dto.epoch)
+    discardArmedBombs(state)
+    const now=Date.now()
+    rian.rianFlashUntil=now+RIAN_GC_FLASH_MS
+    rian.rianGcPending=false
+    rian.rianNotice='MEMÓRIA LIMPA'
+    rian.rianNoticeUntil=now+1500
+    if(dto.p===myself) {
+      rian.skillReadyAt=now+dto.cooldownMs
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setRianStatus(rian.rianNotice)
+    }
+  }
+
+  function onRianGcReject(dto:RianGcRejectDTO){
+    const rian=state?.players.myself
+    if(!rian?.isRian||!rian.active||!dto)return
+    const now=Date.now()
+    rian.rianGcPending=false
+    if(dto.reason==='cooldown'&&typeof dto.remainingMs==='number')
+      rian.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    rian.rianNotice=dto.reason==='empty'?'SEM BOMBAS':
+      dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+    rian.rianNoticeUntil=now+1500
+    setRianStatus(rian.rianNotice)
+  }
+
+  function onRianBombReject(dto:RianBombRejectDTO){
+    if(!state||finishedRef.current||typeof dto?.id!=='string')return
+    // Uma colocação antiga ou inválida não pode ressuscitar bomba.
+    discardArmedBombs(state,dto.id)
+  }
+
+  // Um evento do servidor é aplicado de forma idêntica em todas as
+  // telas: blocos novos não têm power-up; remover um bloco original
+  // revela normalmente o item que ele já escondia.
+  function onFlexEditApply(dto:FlexEditApplyDTO) {
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
+       !Number.isInteger(dto.p)||!Number.isInteger(dto.revision)||
+       !Array.isArray(dto.a)||dto.a.length!==2)return
+    const [row,column]=dto.a
+    if(!Number.isInteger(row)||!Number.isInteger(column)||
+       row<0||row>=state.blocks.blocks.length||
+       column<0||column>=state.blocks.blocks[row].length)return
+    const player=state.players.players[dto.p]
+    if(!player?.isFlex||player.spriteId!==FLEX_SPRITE_ID)return
+    const previous=state.blocks.getBlock([row,column])
+    if(dto.mode==='remove') {
+      if(previous?.t==='D') state.blocks.destroyBlock([row,column])
+    } else if(dto.mode==='place') {
+      state.blocks.putBlock(flexBlockDTO(row,column,dto.revision),[row,column])
+    } else return
+    const now=Date.now()
+    player.flexFlashUntil=now+650
+    player.flexFlashAxes=[row,column]
+    player.flexFlashMode=dto.mode
+    player.flexPending=false
+    player.flexNotice=dto.mode==='remove'?'BLOCO REMOVIDO':'BLOCO CRIADO'
+    player.flexNoticeUntil=now+1100
+    if(dto.p===myself){
+      player.skillReadyAt=now+dto.cooldownMs
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setFlexStatus(player.flexNotice)
+    }
+  }
+
+  function onFlexEditReject(dto:FlexEditRejectDTO){
+    const player=state?.players.myself
+    if(!player?.isFlex||!player.active||!dto)return
+    const now=Date.now()
+    player.flexPending=false
+    if(dto.reason==='cooldown'&&typeof dto.remainingMs==='number') {
+      player.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    }
+    const notices:Record<FlexEditRejectDTO['reason'],string>={
+      cooldown:'EM RECARGA',
+      unavailable:'INDISPONÍVEL',
+      blocked:'POSIÇÃO BLOQUEADA',
+      occupied:'CASA OCUPADA'
+    }
+    player.flexNotice=notices[dto.reason]||'INDISPONÍVEL'
+    player.flexNoticeUntil=now+1500
+    setFlexStatus(player.flexNotice)
+  }
+
+  // Joselice pode usar a habilidade enquanto está atordoada.
+  // A cura só é aplicada depois do evento confirmado pelo servidor.
+  function onJoseliceCleanseApply(dto:JoseliceCleanseApplyDTO) {
+    if (!state || finishedRef.current || dto?.roomId!==roomIdRef.current ||
+        !Number.isInteger(dto.p) || typeof dto.cooldownMs!=='number') return
+    const player=state.players.players[dto.p]
+    if (!player?.active || !player.isJoselice || player.spriteId!==JOSELICE_SPRITE_ID) return
+    player.applyJoseliceCleanse(dto.cooldownMs)
+    if (dto.p===myself) {
+      setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
+      setStunRemaining(0)
+      setCleanseStatus('RECURSO DEFERIDO')
+    }
+  }
+
+  function onJoseliceCleanseReject(dto:JoseliceCleanseRejectDTO) {
+    const player=state?.players.myself
+    if (!player?.isJoselice || !player.active) return
+    player.cleansePending=false
+    const now=Date.now()
+    if (dto.reason==='cooldown' && typeof dto.remainingMs==='number') {
+      player.skillReadyAt=now+Math.max(0,dto.remainingMs)
+    }
+    player.cleanseNotice=dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+    player.cleanseNoticeUntil=now+1500
+    setCleanseStatus(player.cleanseNotice)
+  }
+
   // O disparo só é criado quando o servidor confirmar a habilidade.
   function onStunShot (dto: StunShotDTO) {
     if (!state || state.entities.has(dto.i)) return
@@ -283,6 +619,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     if (!state || !roomIdRef.current || dto.roomId !== roomIdRef.current) return
     if (finishedRef.current) return
     finishedRef.current = true
+    setLabIntro(null)
 
     // Congela a arena, os controles e o temporizador para ambos os jogadores.
     clearInterval(timeRef.current.gameLoop)
@@ -324,6 +661,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('hb', onHoldBomb)
     socket.on('fb', onFlingBomb)
     socket.on('nb', onNullifyBlock)
+    socket.on('adriano_cache_share', onAdrianoCacheShare)
     socket.on('kl', onKill)
     socket.on('ihm_result', onIhmResult)
     socket.on('frank_life_used', onFrankLifeUsed)
@@ -331,6 +669,18 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('wins_update', onWinsUpdate)
     socket.on('stun_shot', onStunShot)
     socket.on('stun_apply', onStunApply)
+    socket.on('backtrack_offer', onBacktrackOffer)
+    socket.on('backtrack_reject', onBacktrackReject)
+    socket.on('backtrack_apply', onBacktrackApply)
+    socket.on('joselice_cleanse_apply', onJoseliceCleanseApply)
+    socket.on('joselice_cleanse_reject', onJoseliceCleanseReject)
+    socket.on('flex_edit_apply', onFlexEditApply)
+    socket.on('flex_edit_reject', onFlexEditReject)
+    socket.on('adriana_rotation_apply', onAdrianaRotationApply)
+    socket.on('adriana_rotation_reject', onAdrianaRotationReject)
+    socket.on('rian_gc_apply', onRianGcApply)
+    socket.on('rian_gc_reject', onRianGcReject)
+    socket.on('rian_bomb_reject', onRianBombReject)
     return () => {
       socket.off('start_game', startGame)
       socket.off('ready', onReady)
@@ -342,6 +692,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('hb', onHoldBomb)
       socket.off('fb', onFlingBomb)
       socket.off('nb', onNullifyBlock)
+      socket.off('adriano_cache_share', onAdrianoCacheShare)
       socket.off('kl', onKill)
       socket.off('ihm_result', onIhmResult)
       socket.off('frank_life_used', onFrankLifeUsed)
@@ -349,6 +700,18 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('wins_update', onWinsUpdate)
       socket.off('stun_shot', onStunShot)
       socket.off('stun_apply', onStunApply)
+      socket.off('backtrack_offer', onBacktrackOffer)
+      socket.off('backtrack_reject', onBacktrackReject)
+      socket.off('backtrack_apply', onBacktrackApply)
+      socket.off('joselice_cleanse_apply', onJoseliceCleanseApply)
+      socket.off('joselice_cleanse_reject', onJoseliceCleanseReject)
+      socket.off('flex_edit_apply', onFlexEditApply)
+      socket.off('flex_edit_reject', onFlexEditReject)
+      socket.off('adriana_rotation_apply', onAdrianaRotationApply)
+      socket.off('adriana_rotation_reject', onAdrianaRotationReject)
+      socket.off('rian_gc_apply', onRianGcApply)
+      socket.off('rian_gc_reject', onRianGcReject)
+      socket.off('rian_bomb_reject', onRianBombReject)
     }
   }, [state])
 
@@ -364,7 +727,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
 
   useEffect(() => {
     if (!context || typeof myself !== 'number' || !state) return
-    Assets.set(state)
+    Assets.set(state, () => {
+      assetsReadyRef.current = true
+      maybeEmitReady()
+    })
     timeRef.current.gameLoop = setInterval(gameLoop, 1000 / 60)
     return () => {
       clearInterval(timeRef.current.gameLoop)
@@ -412,20 +778,26 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }, [])
 
-  // HUD de recarga apenas para o Mamedes controlado localmente.
+  // HUD de recarga compartilhado por Mamedes, Valkenedy, Joselice, Flex e Rian.
   useEffect(() => {
     if (typeof myself !== 'number' || !state) return
 
     const interval = setInterval(() => {
       const player = state.players.players[myself]
-      if (!player?.isMamedes) return
+      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex && !player?.isRian && !player?.isAdriana) return
 
       // Também reflete a morte do personagem, que muta Player fora do React.
       setSkillActive(player.active)
 
       const now = Date.now()
-      setSkillRemaining(Math.ceil(Math.max(0, player.skillReadyAt - now) / 1000))
+      const rotationLeft=player.isAdriana&&player.active?Math.max(0,player.adrianaRotationUntil-now):0
+      setRotationRemaining(Math.ceil(rotationLeft/1000))
+      setSkillRemaining(rotationLeft>0?0:Math.ceil(Math.max(0, player.skillReadyAt - now) / 1000))
       setStunRemaining(Math.ceil(Math.max(0, player.stunnedUntil - now) / 1000))
+      if (player.isValkenedy) setBacktrackStatus(now<player.backtrackNoticeUntil?player.backtrackNotice:'')
+      if (player.isJoselice) setCleanseStatus(now<player.cleanseNoticeUntil?player.cleanseNotice:'')
+      if (player.isFlex) setFlexStatus(now<player.flexNoticeUntil?player.flexNotice:'')
+      if (player.isRian) setRianStatus(now<player.rianNoticeUntil?player.rianNotice:'')
     }, 150)
 
     return () => clearInterval(interval)
@@ -525,23 +897,58 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   })}
 </RankingPanel>
 
-    {localPlayer?.isMamedes && (
+    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex || localPlayer?.isRian || localPlayer?.isAdriana) && (
       <SkillButton
         type="button"
         $touch={touchEnabled}
         $portrait={touchPortrait}
-        disabled={!skillActive || !localPlayer.active || skillRemaining > 0 || stunRemaining > 0}
-        onClick={() => localPlayer.useStunSkill()}
-        title="Habilidade de Mamedes: E no teclado ou LB/L1 no controle"
-        aria-label={skillRemaining > 0
-          ? `Raio do Mamedes: ${skillRemaining} segundos de recarga`
-          : 'Disparar raio de stun do Mamedes'}
+        disabled={!skillActive || !localPlayer.active || skillRemaining > 0 ||
+          (stunRemaining > 0 && !localPlayer.isJoselice) ||
+          (localPlayer.isValkenedy && (localPlayer.backtrackPending || !!localPlayer.holding)) ||
+          (localPlayer.isJoselice && localPlayer.cleansePending) ||
+          (localPlayer.isFlex && localPlayer.flexPending) ||
+          (localPlayer.isRian && localPlayer.rianGcPending) ||
+          (localPlayer.isAdriana && (rotationRemaining>0 || localPlayer.adrianaPending))}
+        onClick={() => localPlayer.useCharacterSkill(state)}
+        title={localPlayer.isAdriana
+          ? 'Rotação de Base: bombas diagonais por 8s, depois 15s de recarga (E ou LB/L1)'
+          : localPlayer.isRian
+          ? 'Garbage Collector: elimina TODAS as bombas ativas sem explosão; 25s de recarga (E ou LB/L1)'
+          : localPlayer.isFlex
+          ? 'Editar terreno: remover bloco destrutível ou criar em casa vazia à frente; 15s (E ou LB/L1)'
+          : localPlayer.isJoselice
+          ? 'Recurso Deferido: remove todas as penalidades, inclusive stun; recarga de 15s (E ou LB/L1)'
+          : localPlayer.isValkenedy
+            ? 'Backtracking de Valkenedy: retorna até 3s, recarga de 20s (E ou LB/L1)'
+            : 'Habilidade de Mamedes: E no teclado ou LB/L1 no controle'}
+        aria-label={localPlayer.isAdriana
+          ? (rotationRemaining>0 ? 'Rotação ativa: '+rotationRemaining+' segundos' : skillRemaining>0 ? 'Rotação de Base: '+skillRemaining+' segundos de recarga' : 'Ativar Rotação de Base')
+          : skillRemaining > 0
+          ? (localPlayer.isRian?'Garbage Collector':localPlayer.isFlex?'Editar Terreno':localPlayer.isJoselice?'Recurso Deferido':localPlayer.isValkenedy?'Backtracking':'Raio') +
+            ': ' + skillRemaining + ' segundos de recarga'
+          : localPlayer.isRian ? 'Rian: apagar todas as bombas armadas do mapa' :
+            localPlayer.isFlex ? 'Flex: criar ou remover bloco à frente' :
+            localPlayer.isJoselice ? 'Remover todas as penalidades da Joselice' :
+            localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
       >
-        <strong>🌈 RAIO</strong>
-        <span>{stunRemaining > 0 ? 'ATORDOADO' : skillRemaining > 0 ? `${skillRemaining}s` : 'E · LB/L1'}</span>
+        <strong>{localPlayer.isAdriana?'↗ ROTACIONAR':localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
+        <span>{localPlayer.isAdriana && rotationRemaining>0 ? 'ATIVO '+rotationRemaining+'s' :
+          skillRemaining > 0 ? skillRemaining + 's' :
+          localPlayer.isAdriana && localPlayer.adrianaPending ? 'ATIVANDO' :
+          localPlayer.isRian && localPlayer.rianGcPending ? 'VARRENDO' :
+          localPlayer.isRian && rianStatus ? rianStatus :
+          localPlayer.isFlex && localPlayer.flexPending ? 'EDITANDO' :
+          localPlayer.isFlex && flexStatus ? flexStatus :
+          localPlayer.isJoselice && localPlayer.cleansePending ? 'ANALISANDO' :
+          localPlayer.isJoselice && cleanseStatus ? cleanseStatus :
+          localPlayer.isJoselice && stunRemaining > 0 ? 'E · CURAR STUN' :
+          stunRemaining > 0 ? 'ATORDOADO' :
+          localPlayer.isValkenedy && localPlayer.backtrackPending ? 'PROCESSANDO' :
+          localPlayer.isValkenedy && backtrackStatus ? backtrackStatus : 'E · LB/L1'}</span>
       </SkillButton>
     )}
     <VirusHud player={localPlayer} stage={state?.stage.name} placement={mutationHudPlacement} />
+    {labIntro && <LabIntro mode={labIntro.mode} waiting={labIntro.waiting} onContinue={finishLabIntro} />}
     <Timer id='timer' />
     <canvas ref={canvasRef} width={240} height={208} style={style} />
     {roundResult && <RoundResult result={roundResult} myself={myself} />}

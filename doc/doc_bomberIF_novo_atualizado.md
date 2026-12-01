@@ -1,4 +1,497 @@
+## Correção visual — blocos da morte súbita (30/11/2026)
+
+- Relato de teste no Kali: blocos da contagem regressiva têm animação de queda e colisão, mas desaparecem visualmente ao pousar. Causa: putOneBlock passou a preservar a renderização do Flex; createBlock deixa paredes I sem desenho porque as iniciais já estão no fundo estático. Restaurado o desenho persistente somente para paredes I inseridas durante a rodada, usando o mesmo recorte 0,208,16,16 da animação. Blocos D do Flex preservam renderAndDestroy. Sem mudanças na física, cronômetro ou GDD.
+- Três testes de regressão adicionados em client/src/game/entities/block.test.ts (parede inicial, parede dinâmica persistente e destruição de bloco Flex); execução Jest, build e validação no navegador pendentes. O tabuleiro do servidor ainda não acompanha as paredes inseridas pela morte súbita local; essa limitação preexistente não faz parte desta correção visual.
+
+## Correção de identidade dos personagens (30/11/2026)
+
+- Teste manual no Kali identificou duas inversões de sprite/nome/habilidade. Associação correta: Rian=1 (Garbage Collector), Adriana=3 (Rotação de Base), Flex=7 (Editar Terreno), Adriano=9 (Cache Compartilhado). PNGs preservados. Constantes compartilhadas e menu corrigidos; testes e fixtures atualizados. Demais habilidades e parâmetros não alterados.
+- Reexecutar yarn test:adriano, yarn test:rian, yarn test:flex, yarn test:adriana, yarn typecheck, yarn build e testes de cliente. Validação visual após a correção pendente. O build do cliente anterior à correção passou no Kali com warnings de ESLint; responsável relatou gameplay funcionando, exceto as associações.
+
+## Correção de typecheck — cooldown do Backtracking (30/11/2026)
+
+- Corrigido TS18048 em `onBacktrackConfirm`: o prazo opcional `backtrackReadyAt` é normalizado uma única vez em `readyAt` com fallback zero, usado tanto na condição como no cálculo do tempo restante. Sem mudança de cooldown, comportamento ou GDD.
+- O typecheck do Kali apontava somente esse erro na branch das habilidades antes da correção. Reexecutar `yarn typecheck`, `yarn test:backtracking` e `yarn build` para validar. A correção é propagada às branches dependentes de Campo e ADM.
+
+## Correção da tipagem do estado do servidor (29/11/2026)
+
+- O comando `yarn dev` no Kali falhava com TS2339 em server/src/game.ts, pois PlayerDTO não declarava os atributos das habilidades empilhadas na PR #22.
+- Revisados os acessos a socket.data nos módulos do servidor. Declarados os 13 campos faltantes: gameStage, backtrackPending, backtrackHistory, backtrackWalls, backtrackHolding, backtrackHoldingUntil, backtrackEpoch, backtrackNextToken, backtrackReadyAt, flexFacing, flexSkillReadyAt, joseliceSkillReadyAt e rianGcReadyAt. BacktrackRoundReady e os campos de Adriana já existiam e foram preservados.
+- O estado de rodada usa tipos opcionais porque o socket pode estar no lobby antes de iniciar uma partida. A oferta de retorno usa a interface BacktrackPendingOffer de server/src/dto.ts, compartilhada com backtracking.ts; a direção usa SIDES e o histórico usa BacktrackPoint. Não há cast para any, assinatura de índice permissiva ou desativação da checagem.
+- game.ts verifica se o estágio existe antes de aplicar Cache Compartilhado; coleta normal continua sendo retransmitida. Rodadas válidas recebem gameStage de factory.ts.
+- Sem mudança de mecânica ou GDD. Reexecutar `cd server && yarn typecheck && yarn build` e `yarn dev`; a revisão estática dos campos não substitui o typecheck integral no ambiente com dependências.
+
+## Recurso em validação — Victor: Rock de Garagem (29/11/2026)
+
+- Victor (aluno de BSI, sprite 5): passiva sem botão ou recarga. Cada nova bomba aceita recebe independentemente um dos tempos-base 1500, 2000, 3000, 4000 ou 4500 ms, com probabilidade de 20% cada e média de 3000 ms. Repetições são permitidas. Não há indicador do tempo sorteado nem mudança visual na bomba, inclusive para Victor.
+- O servidor sorteia após validar o registro da bomba no PB e sobrescreve PlaceBombDTO.victorFuseMs; remove esse campo de outros sprites. O dono cria a bomba localmente, aguarda o eco antes de iniciar seu temporizador ou detonar por cascata e usa o mesmo tempo-base que as réplicas. Chute e coleta local são bloqueados enquanto a confirmação de Victor está pendente. A latência residual continua possível pois os clientes simulam localmente.
+- O tempo-base acompanha a bomba original. Reinícios já existentes (chute, arremesso, carregamento) reutilizam esse valor, sem novo sorteio; carregamento conserva o multiplicador 2. Vírus de Chute não reinicia o temporizador. Cascatas e impactos de chute buff podem antecipar a explosão; Rian pode remover a bomba. Overclock e bombas comuns mantêm seus tempos.
+- Flex: estendido o prazo mínimo do registro de ocupação da posição inicial para tempo-base + 1 s quando superior a 4 s; preserva o modelo aproximado anterior, que não rastreia perfeitamente bombas em movimento/carregadas.
+- Arquivos: shared/victor.ts, shared/dto.ts, server/src/game.ts, server/src/flex.ts, client/src/game/entities/bomb.ts, player.ts, canvas/index.tsx, characterSelect.tsx, server/test/victor.test.ts, server/package.json.
+- Oito testes de regra aprovados (8/8) com Node/ts-node em ambiente isolado, usando os arquivos shared/victor.ts e server/test/victor.test.ts cujos hashes Git correspondem aos publicados. O script yarn test:victor executa a suíte no ambiente do projeto. Compilação integral, demais suítes e multiplayer pendentes. As 12 fichas têm habilidades na branch consolidada da PR #22; main permanece intacta.
+
+## Correção de build do cliente — tipagem e resolução dos testes Jest (29/11/2026)
+
+- No Kali, `yarn build` interrompia a compilação com TS2304: Cannot find name 'jest' em adrianoCache.test.ts; rianGarbage.test.ts e backtracking.test.ts também usam APIs globais de Jest.
+- `client/package.json` declara `@types/jest` 27.5.2 em devDependencies, compatível com a geração Jest 27 do react-scripts 5. Não foram removidos testes, desativadas verificações de tipos nem alteradas dependências de produção.
+- `client/craco.config.js` configura os aliases Jest `~/` (client/src) e `#/` (shared), independentes dos aliases Webpack, para execução das suítes.
+- Atualizar a branch da PR #22, executar `cd client && yarn install` (o lockfile do cliente não é versionado), `yarn build` e `CI=true yarn test --watchAll=false --runInBand`. Build e execução integral pendentes de confirmação no ambiente local.
+- O aviso de TypeScript 5.9.3 não oficialmente suportado pelo ESLint legado e o aviso de licença não são o erro TS2304; versões do TypeScript mantidas nesta correção pontual. Sem mudança de gameplay ou GDD.
+- Após a instalação bem-sucedida no Kali, o commit 0823b4c apresentou SyntaxError no CRACO: a substituição textual anterior interpretou a sequência dólar/apóstrofo dos regex como referência ao sufixo do texto. Restaurada a configuração original de Webpack/devServer e inserido o mapeamento Jest com função que preserva os aliases preexistentes. Validados `node --check`, carregamento do módulo e resolução dos dois aliases em ambiente isolado; build e suítes integrais ainda aguardam execução no Kali.
+
+## Recurso em validação — Adriana: Rotação de Base (29/11/2026)
+
+- Adriana (professora de GAAL; sprite 3, corrigido após teste visual no Kali) ativa Rotação de Base com E, LB/L1 ou botão ROTACIONAR. Victor (sprite 5) permanecia padrão nessa etapa; posteriormente recebeu Rock de Garagem na mesma PR.
+- Janela de 8 segundos: todas as novas bombas colocadas pela Adriana nesse intervalo recebem padrão diagonal de 45° (X), em vez da cruz ortogonal (+). Bombas já armadas não mudam. A bomba mantém o padrão mesmo após o fim da janela, ao ser chutada, segurada ou arremessada.
+- Recarga de 15 segundos começa ao fim da janela ativa (23 segundos entre ativações válidas). Servidor valida sprite, jogador vivo, ausência de stun, sala e ready coletivo; janela e recarga reinicializadas por rodada.
+- Servidor sobrescreve PlaceBombDTO.diagonal no PB, conforme instante de recebimento e estado do socket. Outros personagens não podem forjar o padrão. Proprietário prevê o visual e recebe PB confirmado, sem duplicar entidade; detonação solicitada antes da confirmação fica pendente. A física da arena continua parcialmente simulada no cliente.
+- traceDiagonalBlast compartilha geometria de dano, destruição, reação em cadeia e prévia do Proença. A casa central conta no alcance, como antes; vírus de Função Linear com raio zero não provoca dano radial/cascata; preservada a regra original de explosão durante carregamento. Bloco D é destruído e bloqueia raio; parede I e bordas bloqueiam; bônus e bombas não interrompem propagação. Diagonais em passos de grade, sem bloquear por paredes apenas lateralmente adjacentes.
+- Marcador X nas bombas, explosão pixelada violeta/ciano, indicador no personagem e HUD ATIVO 8s seguido de recarga. Reutiliza regras de dano de Frank/Firewall, Garbage Collector, power-ups e movimento. O padrão pertence à bomba, não ao último jogador que a segurou.
+- Arquivos: shared/adriana.ts, shared/dto.ts; server/src/adriana.ts, dto.ts, game.ts, ioListener.ts, factory.ts; cliente player.ts, bomb.ts, canvas/index.tsx, explosionPreview.ts, socket.ts, characterSelect.tsx; server/test/adriana.test.ts e script yarn test:adriana.
+- 10/10 testes aprovados em Node/ts-node isolado usando os três arquivos reais (hashes Git verificados) para janela, recarga, autorização, classificação, falsificação, geometria, obstáculos, cascatas e alcance zero; tsc --strict --noEmit do módulo shared/adriana.ts aprovado. O harness apenas resolveu o alias #/; testes usam sockets de teste. Pendente validação integrada, typecheck completo, builds, demais suítes e multiplayer. PR #22 em rascunho, sem merge ou deploy.
+
 # Estudo Técnico - BomberIF
+
+## Recurso em validação — Rian: Garbage Collector (28/11/2026)
+
+**Estado:** implementado no [PR #22](https://github.com/MaxRp1/BomberIF/pull/22), em rascunho, branch `feat/rian-garbage-collector-25s-2026-11-28`, derivada da branch de Adriano/Cache Compartilhado (PR #21), que mantém Flex (PR #20), Joselice (PR #19), Valkenedy (PR #18), e a introdução do Laboratório + Arthur (PR #16). **Não mesclado à `main`. Testes de build integral e partida multiplayer ainda pendentes.**
+
+### Regra e balanceamento
+
+- **Personagem:** Rian (aluno de BSI), **sprite `1.png`**.
+- **Habilidade ativa:** **Garbage Collector**, acionada por **E**, **LB/L1** ou botão pixel art **▤ LIMPAR** do HUD.
+- **Recarga:** **25 segundos** (`RIAN_GC_COOLDOWN_MS=25000`), iniciados somente após a **confirmação do servidor**. Se não houver bombas armadas registradas na sala, o servidor rejeita com `empty`, mostra `SEM BOMBAS` e **não** consome a recarga.
+- **Efeito:** remove **instantaneamente todas as bombas ainda armadas da sala**, inclusive do próprio Rian, **sem detonar**, sem criar explosões, sem causar danos, sem disparar dominós de bombas e sem mexer em blocos, power-ups ou personagens.
+- **Abrange:** bombas colocadas no chão, paradas, **chutadas**, **arremessadas**, movendo-se ou **carregadas** (por qualquer jogador). Bombas que já detonaram e estão exibindo a explosão **não** são revertidas; o GC não apaga `Blast` ativo.
+- **Arsenal:** a capacidade de cada bomba removida volta uma única vez ao seu **dono original** (não ao jogador que a carregava). As flags `holding` e `bombId` de todos os carregadores são liberadas; o marcador de grade `O`, quando existir, também é removido sem produzir `Bonus` nem `Blast`.
+- **Restrição:** Rian não pode usar morto, desconectado, antes da sala estar pronta, sob stun nem durante cooldown. O servidor não recebe alvos ou temporizadores escolhidos pelo cliente. Um botão pressionado durante cooldown não consome novas cargas.
+- **Visual:** varredura pixelada verde com `GC // MEMORIA LIMPA` durante `RIAN_GC_FLASH_MS=900` ms, visível em todas as telas, sem bloquear o jogo.
+
+### Sincronização e proteção de pacotes atrasados
+
+1. `startGameFactory` inicializa um **registro de bombas ativas por sala** (`initializeRianRound`) e zera a recarga de Rian. Cada rodada começa em `gcEpoch=0`. O registro tem o ID de cada bomba e a identidade do socket proprietário.
+2. Toda colocação `pb` transporta `gcEpoch`. O servidor `registerRianBomb` verifica vida, sala, prontidão, unicidade do ID e geração. **Pacotes de colocação com geração anterior a uma coleta de lixo são rejeitados** antes do broadcast, e `rian_bomb_reject` solicita ao dono que descarte a bomba local sem detonar (e receba a capacidade de volta).
+3. O navegador que realmente **colocou** a bomba emite `rian_bomb_resolved` quando sua bomba detona normalmente, inclusive por reação em cadeia. O servidor remove o ID **somente se pertence a esse socket**. A rotina original de explosão, som, dano e dominó permanece intacta para detonações normais.
+4. Após validar a solicitação `rian_gc_request`, o servidor exige pelo menos uma bomba registrada, limpa todos os IDs, incrementa a geração, limpa ocupações temporárias de bombas do Flex, cancela autorizações antigas de impacto do Chute, registra os 25s de cooldown e envia **`rian_gc_apply`** a toda a sala com `roomId`, índice real do Rian, `epoch`, `cooldownMs` e IDs removidos.
+5. Cada navegador atualiza `garbageEpoch` antes de processar novas colocações, descarta **todas as entidades `Bomb` ainda armadas** da própria arena e corrige os estados de carregamento/arsenal/grade. Não chama `Bomb.detonate`. A geração é guardada também no cliente: eventos `rian_gc_apply` repetidos ou antigos não reaplicam a limpeza nem estendem a recarga.
+6. Quando não houver bombas, `rian_gc_reject` envia `empty` e não altera o cooldown. Outros motivos: `unavailable` (não é Rian, morto, stun, sala não pronta) e `cooldown` (retorna `remainingMs`).
+7. O estado da rodada e das bombas é reinicializado ao começar nova partida e liberado quando a sala se esvazia. O registro do servidor acompanha bombas em movimento pelo **ID**, portanto não depende de coordenadas dos chutes/arremessos.
+
+**Limite arquitetural existente:** o servidor registra autorização e vida útil dos explosivos, mas a física e as explosões ainda são parcialmente simuladas nos navegadores. Em alta latência, uma bomba pode ter explodido em um navegador antes de o outro receber a limpeza. O GC **não reverte explosões que já começaram**; o fluxo de geração/rejeição reduz bombas fantasma de colocações atrasadas, mas não substitui física completamente autoritativa. Testar latência e combinações com cascata.
+
+### Arquivos e componentes
+
+| Arquivo | Alteração |
+|---|---|
+| `shared/rian.ts` | Identidade `RIAN_SPRITE_ID=1`, recarga de 25s, duração do efeito e validação pura da geração. |
+| `shared/dto.ts` | `RianGcApplyDTO`, `RianGcRejectDTO`, `RianBombRejectDTO` e geração opcional em `PlaceBombDTO`. |
+| `server/src/rian.ts` | Registro de bombas por sala e dono; validação, recarga, coleta global e rejeição de pacotes tardios. |
+| `server/src/factory.ts`, `server/src/ioListener.ts`, `server/src/manager.ts` | Reset por rodada, inscrição nos eventos e descarte de registro ao sair. |
+| `server/src/game.ts`, `server/src/flex.ts` | Verificação antes de retransmitir `pb` e limpeza de ocupação temporária para a habilidade do Flex. |
+| `client/src/game/entities/bomb.ts` | Notificação de detonação ao servidor, somente do navegador proprietário. |
+| `client/src/game/util/rianGarbage.ts` | Descarte silencioso das bombas, devolução ao dono, remoção de marcação e efeito de varredura. |
+| `client/src/game/entities/player.ts`, `client/src/game/components/canvas/index.tsx` | Acionamento, recebimento/rejeição, cooldown, HUD, desenho e duplicidade por geração. |
+| `client/src/services/socket.ts` | Pedido de GC, notificação de detonação e numeração de geração nas novas bombas. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome e descrição do Rian. |
+| `server/test/rian.test.ts`, `client/src/game/util/rianGarbage.test.ts`, `server/package.json` | Regressões com `yarn test:rian` e testes Jest para descartes seguros. |
+| `GDD_BomberIF_Final` | Ficha de Rian e contexto narrativo atualizados. |
+
+### Verificações realizadas
+
+- **11/11 testes isolados do servidor** passaram, incluindo integração com o handler real de colocação de bombas: identidade, cooldown, uso sem bombas, limpeza total, pacotes atrasados, propriedade das bombas, stun, sala pronta, reset por rodada e gerações.
+- **6/6 cenários isolados do cliente** passaram: remoção no chão/movimento/carregamento, reembolso ao dono, idempotência, descarte seletivo de rejeição, preservação de explosões anteriores e entidades não relacionadas. Esses cenários foram executados com um harness que emula as asserções Jest; **o comando Jest real precisa rodar no projeto**.
+- **13/13 testes de regressão do Flex** e **8/8 do Cache Compartilhado do Adriano** passaram com os módulos da branch.
+- **16/16 arquivos TS/TSX** novos ou modificados passaram por validação sintática. `tsc --strict --noEmit` sobre os módulos compartilhados `shared/rian.ts`, `shared/dto.ts`, `shared/virus.ts` e `shared/constants.ts` terminou sem erros.
+- **Ainda pendentes:** `yarn typecheck` e `yarn build` completos do servidor, `yarn build` do frontend, Jest via CRA e testes reais em dois ou mais navegadores. **Não fazer merge sem validação integrada.**
+
+```bash
+git fetch origin
+git switch --track origin/feat/rian-garbage-collector-25s-2026-11-28
+cd server
+yarn test:rian
+yarn test:adriano
+yarn test:flex
+yarn test:joselice
+yarn test:backtracking
+yarn test:stun
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+CI=true yarn test --watchAll=false --runInBand rianGarbage.test.ts
+yarn build
+```
+
+**Teste manual obrigatório:** (1) dois ou mais jogadores colocam bombas, Rian remove todas com E; ambas as telas devem ficar vazias, sem blast e com capacidade restaurada a cada dono; (2) um jogador carrega bomba adversária quando o GC é ativado; verificar liberação de `holding` e reembolso somente ao dono original; (3) repetir durante chute, arremesso, dominó e temporizadores do Proença; (4) usar com arena vazia (sem cooldown); (5) tentar repetir antes de 25s, sob stun e após morte; (6) exercer a habilidade Flex logo após a limpeza para garantir que a casa não permaneceu ocupada; (7) testar mensagens de `pb` atrasadas, reinício da rodada e múltiplos Rians na mesma sala.
+
+---
+
+## Recurso em validação — Adriano: Cache Compartilhado (28/11/2026)
+
+**Estado:** implementado no [PR #21](https://github.com/MaxRp1/BomberIF/pull/21), em rascunho, branch `feat/adriano-cache-compartilhado-2026-11-28`, derivada da branch de Flex (PR #20), que incorpora Joselice (PR #19), Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Ainda não está na `main` e precisa de build integral e teste multiplayer.**
+
+### Identidade e funcionamento
+
+Adriano é o **sprite 9**, professor de **Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados**. A habilidade exclusiva **Cache Compartilhado** é **passiva**, funciona continuamente durante a partida enquanto Adriano estiver vivo, não exige tecla, botão, proximidade ou tempo de recarga.
+
+Quando **qualquer jogador vivo da mesma sala** coleta um power-up positivo revelado, todo Adriano vivo da partida recebe **uma cópia do benefício do item**. O coletor original recebe o item normalmente; se ele próprio for Adriano, não recebe sua própria cópia uma segunda vez. É possível haver vários Adrianos na mesma partida, que recebem a cópia da mesma coleta simultaneamente. As cópias **não geram novas coletas nem outros eventos de compartilhamento**. Se não houver Adriano no lobby, as coletas originais continuam normais.
+
+### Tabela de power-ups replicados
+
+| Power-up | Efeito recebido pelo Cache |
+|---|---|
+| **Bomba Extra (1)** | +1 bomba disponível, acumulativo. |
+| **Função Linear (2)** | Bônus normal +1 raio, ou +3 cumulativo quando houver mutação buff no Laboratório. |
+| **Troca de Dados (3)** | Capacidade de carregar/arremessar bombas; a variante positiva permite apanhar bombas adversárias, preservando buff prévio mais forte. |
+| **Chute (4)** | Habilita o chute; no buff, preserva a variante positiva do Laboratório. |
+| **Sinal Bom (5)** | Fora do Lab ou normal: +0,1 de velocidade com o limite normal do jogo; mutação buff: acumula o percentual positivo de Ping, ativado ao colocar bomba. |
+| **Sinal Ruim (6)** | **Somente** a mutação positiva Download Turbo: ganho progressivo de até +70% durante movimentação. A versão normal, que diminui velocidade, não é copiada. |
+| **Firewall (7)** | Normal: atravessamento durante 6s. Buff: também imunidade a explosões; cópia normal nunca enfraquece o Firewall buff ainda ativo. |
+| **Grafo (8)** | **Somente** buff: +50% de velocidade por 10s, **sem inverter controles**. A inversão normal é negativa e não é copiada. |
+| **IHM (9)** | Não é replicado, mesmo na mutação buff, porque é uma ação eliminatória instantânea, não um atributo positivo acumulável do jogador. |
+
+**Vírus:** nenhuma mutação `virus` é replicada, independentemente do power-up. As durações e limites normais dos efeitos temporários continuam valendo. O Cache não copia habilidades exclusivas dos demais personagens, não revive jogadores, não reverte mortes ou explosões, não devolve recursos perdidos e não cria imunidade contra penalidades futuras.
+
+### Protocolo de rede e segurança
+
+1. O servidor inicializa `gameStage` na rodada e mantém, na grade já usada pelo Flex, **o ID e a mutação do power-up oculto**. Ao destruir o bloco original (por bomba ou Flex), conserva a informação no item revelado (`t:'B'`). Os blocos criados pelo Flex permanecem sem power-up.
+2. A coleta continua sendo iniciada por `emitNullifyBlock({a})` do cliente que encostou no item. O backend **confere** sala, prontidão, vida, posição do socket, coordenadas válidas e presença de um power-up realmente revelado. Só a primeira coleta válida transforma `B` em `null`; tentativas duplicadas, falsas, distantes ou anteriores à revelação não geram Cache.
+3. Se `cachePositivePickup` classificar o item como benefício compartilhável, o servidor emite um único `adriano_cache_share` com `roomId`, índice real de quem coletou, sequência por sala, ID do item e modalidade `normal`/`buff` escolhida no começo da partida. O cliente não pode escolher o bônus, a polaridade ou o índice do coletor.
+4. Cada navegador mantém um conjunto de sequências já recebidas para a rodada, evitando repetir a aplicação da mesma coleta. Apenas o **Adriano local** aplica o benefício aos seus atributos; as réplicas remotas exibem uma animação curta. A aplicação não chama `emitNullifyBlock`, não remove novo item do mapa e não dispara nova cadeia de Cache.
+5. O efeito visual `CACHE +` usa pixels claros por cerca de **1,1s** no sprite dos Adrianos que receberam a melhoria.
+
+**Limitação já existente na arquitetura:** as colisões e explosões ainda são simuladas parcialmente pelos navegadores. O servidor mantém registro de terreno a partir de mensagens de destruição; em condições de latência extrema, a sequência de revelação/coleta exige teste real com dois ou mais clientes. Este sistema não equivale a uma física integralmente autoritativa. A coleta normal continua sendo aplicada localmente antes da confirmação de rede, como no sistema original; o Cache, ao contrário, só é aplicado após a confirmação do servidor.
+
+### Arquivos alterados
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `shared/adrianoCache.ts` | Sprite 9, classificação positiva de power-ups por mapa e mutação, exclusões de efeitos negativos/eliminatórios. |
+| `shared/dto.ts` | Contrato `AdrianoCacheShareDTO` para envio validado e sequenciado pelo servidor. |
+| `server/src/flex.ts` | Preserva ID/mutação do bônus revelado, valida proximidade do coletor, rejeita coletas duplicadas e incrementa sequência. |
+| `server/src/game.ts` | Encaminha coletas válidas e emite `adriano_cache_share` uma única vez para a sala. |
+| `server/src/factory.ts` | Inicialização do estágio da rodada no socket para classificação autoritativa dos itens. |
+| `client/src/game/util/adrianoCache.ts` | Aplica o benefício sem gerar coletas, respeitando regras de cada bônus, e desenha indicador visual. |
+| `client/src/game/entities/player.ts` | Identificação do Adriano e atributos de visualização/contagem, reinicializados a cada rodada. |
+| `client/src/game/components/canvas/index.tsx` | Ouve evento compartilhado, descarta repetidos, aplica somente ao proprietário e exibe o feedback para todos. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Exibe a passiva do Adriano no seletor. |
+| `server/test/adrianoCache.test.ts`, `server/package.json` | Regressões da classificação e autorização de coleta, comando `yarn test:adriano`. |
+| `client/src/game/util/adrianoCache.test.ts` | Regressões Jest do efeito local, não duplicação e preservação de buffs. |
+| `server/test/flex.test.ts` | Adapta cenários do Flex para nova validação real da proximidade na coleta. |
+| `GDD_BomberIF_Final` | Atualização da ficha do Adriano (seção 5) e contexto narrativo (seção 4). |
+
+### Validação isolada realizada
+
+- **8/8 testes do servidor** com o handler real de `onNullifyBlock`, a grade de itens, o Socket.IO simulado e cobertura de coletas positivas, vírus, Grafo, Sinal Ruim, IHM, índices e duplicações. Para carregar o módulo `game.ts` no ambiente isolado, o módulo de ranking foi substituído por um *stub de teste* — esse resultado **não substitui** a integração real do backend.
+- **13/13 testes de regressão do Flex** aprovados com validação de contato físico atualizada.
+- **7/7 verificações isoladas do módulo do cliente** passaram (bomba, alcance, não repetição da própria coleta, Ping, Download Turbo, Grafo, Firewall, Troca de Dados e Chute). Os testes Jest adicionados ainda precisam ser executados pelo projeto.
+- **11 módulos TS/TSX** analisados por `typescript.transpileModule`, sem erros de sintaxe. **Tipagem estrita** dos módulos compartilhados `shared/adrianoCache.ts`, `shared/dto.ts`, `shared/virus.ts` e `shared/constants.ts` aprovada.
+
+**Ainda não executado:** `yarn typecheck` com a árvore completa, builds integrais cliente/servidor, testes Jest em CRA nem partida real com vários clientes. Não realizar merge na `main` sem essas verificações.
+
+```bash
+git fetch origin
+git switch --track origin/feat/adriano-cache-compartilhado-2026-11-28
+cd server
+yarn test:adriano
+yarn test:flex
+yarn test:joselice
+yarn test:backtracking
+yarn test:arthur
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+CI=true yarn test --watchAll=false --runInBand adrianoCache.test.ts
+yarn build
+```
+
+**Testes manuais prioritários:** (a) Adriano parado em um canto e adversário recolhendo bomba e alcance no canto oposto; (b) dois Adrianos e mais um jogador, todos recebendo exatamente uma cópia; (c) Adriano coletando ele mesmo sem dobrar o ganho; (d) bônus do Laboratório — Função Linear +3, Ping positivo, Download Turbo, Firewall buff e Grafo buff sem inversão; (e) vírus, Grafo e Sinal Ruim normais, e IHM, que não podem gerar bônus indevidos; (f) Flex destruindo um bloco com item, que só ativa Cache **quando alguém recolher**; (g) nova rodada, latência e reconexão.
+
+---
+
+## Recurso em validação — Flex: Editar Terreno (28/11/2026)
+
+**Estado:** implementado no [PR #20](https://github.com/MaxRp1/BomberIF/pull/20), branch `feat/flex-blocos-criar-remover-2026-11-28`, aberto em rascunho contra a branch de Joselice (PR #19), que preserva Valkenedy (PR #18) e tutorial do Laboratório + Arthur (PR #16). **Não mesclado à main**; a validação real em dois navegadores, os builds completos e a regressão do conjunto de habilidades ainda estão pendentes.
+
+### Regra e balanceamento
+
+- **Personagem:** Flex, aluno de BSI, **sprite 7**, com habilidade ativa **Editar Terreno**. Uma adaptação de uma das ideias previamente consideradas para o personagem Rian, sem alterar o próprio Rian.
+- **Comando:** tecla **E**, botão **LB/L1** ou botão **EDITAR** no HUD. Atua exclusivamente na **casa ortogonal imediatamente à frente**, conforme a última direção para a qual o personagem olhou; não atinge diagonais nem outras casas.
+- **Bloco destrutível (D):** remove imediatamente e revela o power-up original, caso exista. Não cria itens nem altera polaridade das mutações no Laboratório.
+- **Casa vazia:** cria um **bloco destrutível comum, sem power-up**. O bloco é desenhado e destruído por bombas exatamente como os blocos originais.
+- **Bloqueios:** paredes indestrutíveis, bônus soltos, bombas ativas, qualquer jogador ocupando a casa (inclusive Flex), limite do tabuleiro, bloco já sendo destruído localmente, morte ou atordoamento. Nenhum item é gasto se a alteração é negada.
+- **Recarga inicial proposta:** **15 segundos** (`FLEX_EDIT_COOLDOWN_MS=15000`), iniciados **somente após aprovação do servidor**. O usuário não informou recarga; trata-se de um valor inicial para avaliar durante os testes multiplayer. Usar a habilidade sobre uma casa inválida não consome a recarga.
+- **Feedback visual:** realce pixelado verde na criação, âmbar na remoção, por aproximadamente 650ms, exibido por todos os participantes; HUD informa recarga, bloqueio ou resultado. As alterações duram até uma nova edição, explosão ou término da rodada.
+
+### Rede e sincronização
+
+1. O cliente verifica a casa diante de Flex, a ocupação local por jogadores/bombas e se o bloco está se desfazendo; envia `flex_edit_request` com **apenas a ação esperada** (`place` ou `remove`), sem coordenadas.
+2. O servidor calcula a casa real usando a posição recebida da conexão do Flex e a direção validada no último `mv`. Valida sprite 7, vida, sala, todos prontos, stun, cooldown, tabuleiro, tipo de célula, ação esperada, posições dos jogadores e bombas recentemente posicionadas. Rejeita inconsistência entre o cliente e o tabuleiro **sem gastar recarga**.
+3. Ao aprovar, atualiza o tabuleiro compartilhado e envia `flex_edit_apply` para **todos os clientes da sala**, incluindo o tipo de operação, célula, revisão e tempo de recarga. Os clientes atualizam o bloco e a animação, de modo que uma parede criada ou removida valha para todos.
+4. Como as explosões de BomberIF ainda são simuladas em cada navegador, `flex_terrain_destroyed` comunica ao servidor o fim da animação de um bloco. Cada célula possui um número de revisão: **destruições de versões antigas não apagam blocos novos**. O evento `nb` original continua informando a coleta do power-up revelado.
+5. A identificação/posição de bombas é atualmente baseada nos eventos `pb`, com uma janela conservadora de 4 segundos (em bombas arremessadas, os navegadores fazem a validação física mais precisa). Isso não equivale a um servidor completamente autoritativo de física; testar especificamente corridas de eventos e bombas móveis.
+6. O estado é reconstruído no começo de cada rodada e removido ao esvaziar a sala. Não altera o sorteio de mapas, a composição dos power-ups nem as regras de explosão, exceto a presença de novos obstáculos destrutíveis.
+
+### Arquivos
+
+| Arquivo | Alteração |
+|---|---|
+| `shared/flex.ts` | Sprite, recarga, cálculo exato da casa à frente, validação por tipo de bloco, cálculo da hitbox e DTO do bloco criado. |
+| `shared/dto.ts` | `FlexEditRequestDTO`, `FlexEditApplyDTO`, `FlexEditRejectDTO`, `FlexTerrainDestroyedDTO` e revisão opcional em `BlockDTO`. |
+| `server/src/flex.ts` | Tabuleiro da sala, revisões, rastreio de bombas recentes, edição aprovada pelo servidor e rejeições seguras. |
+| `server/src/factory.ts`, `server/src/game.ts`, `server/src/ioListener.ts`, `server/src/manager.ts` | Inicialização e limpeza, última direção, coleta de bônus, posição de bombas e eventos Socket.IO. |
+| `client/src/game/entities/player.ts`, `client/src/game/entities/gamepad.ts` | Uso de E/LB/L1, pré-validação no cliente, debounce, pendências e cooldown. |
+| `client/src/game/entities/block.ts` | Bloco criado com a renderização/destruição original; notificação da destruição com revisão. |
+| `client/src/game/util/flex.ts` | Validação de jogadores e bombas na casa de destino, efeito pixel art. |
+| `client/src/game/components/canvas/index.tsx`, `client/src/services/socket.ts` | Broadcast aplicado a toda a sala, recarga e feedback visual. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome/habilidade do Flex (sprite 7) e descrição das áreas lecionadas por Adriano (sprite 9). |
+| `server/test/flex.test.ts`, `server/package.json` | Testes de regras e servidor; script `yarn test:flex`. |
+| `GDD_BomberIF_Final` | Ficha do Flex, disciplinas do professor Adriano e contexto das habilidades. |
+
+### Validação e comandos
+
+**Executado isoladamente, com o código real da branch:** **13/13 testes** de regras e servidor passaram via Node/ts-node, cobrindo direção, ações, blocos com itens, revisões, jogador/bomba ocupando a casa, cooldown, autorização e round reset. Além disso, **8/8 verificações isoladas da pré-validação do cliente** passaram, incluindo bloco destrutível, parede, bônus, bloco em destruição, jogador sobre a casa e bomba. A verificação sintática dos 14 arquivos TS/TSX alterados passou. A tipagem estrita de `shared/flex.ts`, `shared/dto.ts` e `shared/constants.ts` passou. **Nenhum build integral nem partida multiplayer foi executado**.
+
+```bash
+git fetch origin
+git switch --track origin/feat/flex-blocos-criar-remover-2026-11-28
+cd server
+yarn test:flex
+yarn test:joselice
+yarn test:backtracking
+yarn test:arthur
+yarn test:lab-intro
+yarn test:stun
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+yarn build
+```
+
+**Teste manual essencial:** com Flex e outro personagem em dois navegadores, apontar para bloco D com item oculto, usar E e conferir que o mesmo item aparece nos dois. Em seguida remover/colocar na mesma casa, colocar bloco com outro jogador adjacente (deve falhar se houver sobreposição), testar bomba parada/lançada, parede I, borda, bloco durante explosão e bombardeio de mensagens. Confirmar 15s de cooldown, bloqueio em stun, sincronização da colisão para os dois jogadores e reset ao iniciar nova rodada.
+
+### Dados acadêmicos de personagens
+
+**Adriano:** professor de Estrutura de Dados I e II, Redes, Sistemas Distribuídos e Sistemas Embarcados; perfil e ficha devem usar essa informação, sem atribuir habilidade não implementada.
+
+---
+
+## Recurso em validação — Joselice: Recurso Deferido (28/11/2026)
+
+**Estado:** implementado no [PR #19](https://github.com/MaxRp1/BomberIF/pull/19), branch `feat/joselice-recurso-deferido-15s-2026-11-28`, em rascunho contra `feat/valkenedy-backtracking-3s-2026-11-28` (PR #18), que por sua vez preserva a introdução do Laboratório e a passiva de Arthur (PR #16). **Ainda não integrado à `main`; testes completos de build e partidas multiplayer são pendentes.**
+
+### Identidade, acionamento e recarga
+
+- **Personagem:** Joselice, coordenadora, **sprite `6.png`** (comparação da ilustração no GDD com a spritesheet numerada).
+- **Habilidade:** Recurso Deferido, uma **limpeza de todas as penalidades reversíveis ativas**. Disponível pelo teclado **E**, pelo botão **LB/L1** do gamepad e pelo botão pixel art **DEFERIR** da interface.
+- **Recarga:** **15 segundos** (`JOSELICE_CLEANSE_COOLDOWN_MS = 15000`), contados somente após a confirmação do servidor. Requisições rejeitadas não alteram a recarga. O servidor valida sprite, vida, sala, prontidão e intervalo; o cliente não envia alvo nem duração. A cura **pode ser ativada mesmo sob stun**, caso a recarga já tenha terminado.
+- **Protocolo:** `joselice_cleanse_request` (cliente → servidor, sem parâmetros), `joselice_cleanse_apply` (servidor → sala, com `roomId`, índice e cooldown), e `joselice_cleanse_reject` (servidor → autor, com razão e tempo restante opcional). Ao aceitar, o servidor zera imediatamente `socket.data.stunnedUntil`, abrangendo a habilidade do Mamedes e o Chute com vírus. Todos os clientes aplicam a limpeza sobre a cópia da Joselice e exibem o efeito visual, enquanto o jogador local atualiza os próprios controles/recarga.
+- Um pedido sem penalidades também consome a habilidade se autorizado (não constitui imunidade preventiva). A limpeza não deixa o jogador imune a penalidades **novas** coletadas ou sofridas depois.
+
+### Penalidades efetivamente removidas
+
+| Origem | Condição negativa removida | Comportamento após cura |
+|---|---|---|
+| Mamedes e Chute mutado | `stunnedUntil`, `mamedesStunUntil`, `kickStunUntil` e `kickStunStartedAt` | Sai imediatamente do stun no servidor e em todos os clientes |
+| Função Linear (vírus) | `linearVirusUntil` | Raio de explosão anterior é restaurado, sem apagar buffs `+3` acumulados |
+| Grafo normal/vírus | `invertedUntil` e `invertedUntilDeath` | Controles voltam à orientação correta; o bônus `boostedUntil` não é modificado |
+| Troca de Dados (vírus) | `holdMutation = 'virus'` | Restabelece o carregamento/arremesso normal; um buff de velocidade suprimido pelo Download Limitado pode voltar a funcionar |
+| Chute (vírus) | `kickMutation = 'virus'` | Chute normal restaurado; a tontura associada também é removida |
+| Firewall (vírus) | `firewallMode = 'virus'` | Modo transformado em `normal` pelo **tempo restante**, sem estender os seis segundos |
+| Sinal Ruim, mutação negativa | `signalMotion.mode = 'virus'` | Encerra a rampa de lentidão (Download Limitado); Download Turbo positivo não é afetado |
+| Sinal Ruim, efeito normal | `speed` abaixo de `baseSpeed` | Velocidade é restaurada **até no mínimo** sua velocidade base, preservando quaisquer aumentos atuais |
+| Sinal Bom, mutação negativa | Saldo de Ping Alto acumulado e percentual negativo já ativo | Os valores negativos deixam de existir; os percentuais positivos permanecem |
+
+**Tratamento especial do Sinal Bom:** a implementação mantém `positivePingPickups`, `positivePingPercent` e `activePositivePingPercent` na Joselice, atualizados quando coleta um buff e ao posicionar uma bomba. Ao limpar, o saldo `pingEffect` é reconstruído exclusivamente com a parcela positiva, inclusive se o efeito de três segundos ainda estiver ativo. O `Download Limitado`, que elimina melhorias de velocidade já adquiridas, também zera esses contadores. **A cura não recria buffs que já haviam sido destruídos por outro efeito.**
+
+**Limites do poder:** não ressuscita mortos (incluindo IHM), não volta o tempo, não restitui itens gastos, não desfaz explosões, bombas, blocos destruídos ou ranking e não remove as regras físicas ambientais do mapa. Por exemplo, no Refeitório, ao pisar num piso lento de novo a lentidão ambiental volta a ser aplicada; ela não é um debuff acumulado de personagem. A habilidade não modifica a lógica de mutações nem suas probabilidades.
+
+### Mudanças de implementação
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `shared/joselice.ts` | Constantes `JOSELICE_SPRITE_ID=6`, cooldown 15s e função pura `cleanseAllPenalties` com todos os efeitos removíveis. |
+| `shared/dto.ts` | `JoseliceCleanseApplyDTO` e `JoseliceCleanseRejectDTO`. |
+| `server/src/joselice.ts` | Autoriza uso somente pela própria Joselice; valida recarga, sala, personagem e vida; remove o stun do servidor e emite evento de confirmação para a sala. |
+| `server/src/ioListener.ts`, `server/src/factory.ts` | Evento `joselice_cleanse_request` e reinicialização da recarga a cada rodada. |
+| `client/src/services/socket.ts` | Emissão do pedido sem coordenadas/identidade fornecidas pelo cliente. |
+| `client/src/game/entities/player.ts` | Rota de E/LB/L1, habilitação durante stun, limpeza completa, persistência local dos positivos do Ping e controle de recarga. |
+| `client/src/game/components/canvas/index.tsx` | Recebe os eventos da sala, atualiza HUD com 15 segundos, libera botão mesmo atordoada e mantém o tutorial do Laboratório. |
+| `client/src/game/util/joseliceVisual.ts` | Efeito temporário pixel art, sincronizado pela confirmação do servidor. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome Joselice e descrição da habilidade no seletor. |
+| `server/test/joselice.test.ts`, `server/package.json` | Dez testes de múltiplos debuffs, conservação de buffs e autorização/cooldown; script `yarn test:joselice`. |
+| `GDD_BomberIF_Final` | Ficha da Joselice e contexto narrativo dos personagens atualizados no Google Docs. |
+
+### Testes e próximos passos
+
+**Verificado em ambiente de validação isolado com o código do repositório:** **10/10 testes** de regra e servidor passaram (Node test), **13 arquivos TS/TSX** passaram pelo verificador sintático e o tipo das regras compartilhadas passou por `tsc --strict`. Essa checagem isolada **não substitui** os builds reais nem uma partida multiplayer.
+
+```bash
+git fetch origin
+git switch --track origin/feat/joselice-recurso-deferido-15s-2026-11-28
+cd server
+yarn test:joselice
+yarn test:backtracking
+yarn test:stun
+yarn test:arthur
+yarn test:lab-intro
+yarn test:virus
+yarn test:lobby
+yarn typecheck
+yarn build
+cd ../client
+yarn build
+```
+
+**Teste visual prioritário:** abrir dois navegadores, selecionar Joselice e Mamedes, atordoar a coordenadora e curar com E enquanto o stun ainda está ativo; confirmar que o bloqueio some em ambas as telas, que a recarga dura 15s e que um segundo pedido durante cooldown é recusado. Em seguida, testar o Laboratório com múltiplos vírus ao mesmo tempo (Linear + Grafo + Ping Alto + Download Limitado + Chute), incluindo buff positivo combinado, depois conferir que todos os negativos desapareceram sem perder bônus. Repetir em Campo/Refeitório, incluindo Firewall negativo, e testar nova rodada, morte, reconexão e uma segunda Joselice na mesma sala. **A validação integrada permanece pendente.**
+
+---
+
+## Recurso em desenvolvimento — Backtracking do Valkenedy (28/11/2026)
+
+**Estado:** implementado no [PR #18](https://github.com/MaxRp1/BomberIF/pull/18), branch `feat/valkenedy-backtracking-3s-2026-11-28`, aberto em rascunho contra a branch do PR #16 (tutorial do Laboratório + Arthur). **Ainda não integrado à `main`; testes isolados da lógica passaram, mas builds completos, conexão real e partidas conjuntas precisam ser executados.** Valkenedy é o **sprite 0.png**, conferido a partir da ficha ilustrada no GDD.
+
+### Regras de gameplay
+
+- **Nome:** Backtracking. **Ativação:** tecla **E**, botão **LB/L1** do gamepad, ou botão `VOLTAR 3s` na interface. **Duração do recuo:** aproximadamente **3 segundos** no histórico de movimentação; o efeito é uma transposição instantânea, não uma volta temporal da arena.
+- **Recarga:** **20 segundos** após a confirmação positiva do servidor. Solicitações recusadas (sem histórico, distância excessiva, local ocupado, atordoamento, jogador morto ou segurando bomba) não consomem recarga.
+- **Alcance máximo:** **quatro casas** em distância Manhattan, equivalentes a 64 pixels. A origem é a posição atual confirmada no servidor. O servidor tenta primeiro o último ponto registrado em ou antes de `Date.now() - 3000`; se a distância ultrapassar quatro casas, utiliza o ponto mais antigo do histórico recente que caiba no limite, resultando em retorno de **até três segundos** (não necessariamente três segundos exatos). Se não houver ponto elegível, cancela sem iniciar a recarga. Trechos parados preservam o último ponto anterior.
+- **Destino seguro:** o servidor verifica limites e paredes indestrutíveis. Antes de confirmar, o cliente verifica a posição contra a grade **atual** de blocos destrutíveis, indestrutíveis e bombas (inclusive explosivos remotos que vivem apenas nas entidades), além de outros jogadores vivos. Como parte das colisões e das explosões ainda é simulada localmente, esse é um protocolo de segurança em duas etapas; não representa um servidor autoritativo para a física de toda a arena.
+- **Sem reversão do estado:** somente as coordenadas do jogador retornam. Bombas colocadas, itens coletados, efeitos de mutação, dano, eliminações, cronômetro, ranking e posição dos adversários permanecem inalterados. A habilidade não ressuscita o personagem, não concede invulnerabilidade e não funciona segurando bombas.
+- **Sincronização multiplayer:** o servidor gera um `backtrack_offer` privado com token e destino; o cliente só responde `backtrack_confirm` depois de validar o lugar. O servidor aplica a posição, inicia a recarga e distribui `backtrack_apply` para toda a sala. `backtrack_cancel` ou `backtrack_reject` não consomem cooldown. O servidor incrementa o `backtrackEpoch`, exigido em `mv.q` após o teleporte para **rejeitar mensagens antigas de movimento**.
+- **Histórico:** é mantido exclusivamente no servidor, com amostragem aproximada de 55 ms e janela de 3,7 segundos; preserva uma amostra anterior à janela para representar trechos parados, sem depender de relógio nem timestamps enviados pelo cliente. O histórico, a geração e o cooldown são restaurados a cada nova rodada e apagados ao desconectar/sair.
+- **Falhas seguras:** ofertas expiram em 1500 ms sem confirmação; uma rejeição destrava a movimentação imediatamente, e o cliente também recupera os comandos se ficar sem resposta por mais de 2500 ms. O HUD indica bloqueio, ausência de histórico, distância excessiva e recarga. Um brilho pixelado de aproximadamente 650 ms mostra a origem e o destino após o salto.
+
+### Arquivos alterados
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `shared/backtracking.ts` | Constantes `VALKENEDY_SPRITE_ID=0`, `BACKTRACK_LOOKBACK_MS=3000`, `BACKTRACK_COOLDOWN_MS=20000`, `BACKTRACK_MAX_TILES=4`; histórico, escolha de ponto e testes geométricos puros. |
+| `shared/dto.ts` | Contratos `BacktrackOfferDTO`, `BacktrackConfirmDTO`, `BacktrackApplyDTO`, `BacktrackRejectDTO`; versão opcional `MoveDTO.q`. |
+| `server/src/backtracking.ts` | Histórico por socket, autorização, validação de cooldown e stun, handshake de duas etapas, propagação ao lobby e rejeição de movimento obsoleto. |
+| `server/src/factory.ts`, `manager.ts`, `game.ts`, `ioListener.ts` | Reinicialização por rodada, confirmação de pronto, posição de jogador, liberação ao sair/morrer e rotas Socket.IO. |
+| `client/src/services/socket.ts` | Eventos de solicitação, confirmação e cancelamento; geração de pacotes de movimento. |
+| `client/src/game/entities/player.ts`, `gamepad.ts` | Roteador do botão de habilidade, bloqueio de ações durante a espera e reposicionamento após confirmação. |
+| `client/src/game/util/backtracking.ts` | Validação do destino contra blocos, bombas, jogadores e renderização pixelada. |
+| `client/src/game/components/canvas/index.tsx` | Listener dos eventos, atualização simultânea dos personagens locais/remotos e HUD de cooldown. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Nome e descrição de Valkenedy no seletor. |
+| `server/test/backtracking.test.ts`, `server/package.json` | Testes de histórico, cooldown, autorização, salas, replay, limite de recuo e geometria; script `yarn test:backtracking`. |
+| `client/src/game/util/backtracking.test.ts` | Casos Jest para verificar segurança do destino no canvas: obstáculos, bombas remotas, adversários e bordas. |
+| `GDD_BomberIF_Final` | Ficha de Valkenedy (seção 5) e contexto dos personagens (seção 4) atualizados. |
+
+### Checklist de testes para o Kali (ainda pendente)
+
+```bash
+git fetch origin
+git switch --track origin/feat/valkenedy-backtracking-3s-2026-11-28
+cd server
+yarn test:backtracking
+yarn test:stun
+yarn test:lab-intro
+yarn test:arthur
+yarn test:lobby
+yarn test:virus
+yarn typecheck
+yarn build
+cd ../client
+CI=true yarn test --watchAll=false --runInBand backtracking.test.ts
+yarn build
+```
+
+**Cenários manuais indispensáveis:** jogar com Valkenedy (sprite 0) e outro personagem simultaneamente; após 3 s mover até quatro casas e usar E/LB/L1/botão; conferir posição idêntica nos dois navegadores, cooldown 20 s e trilha visual. Bloquear retorno para dentro de blocos/bombas e ao carregar bomba; testar sem histórico, mais de quatro casas, stun, morte, latência e repetição da tecla. Jogar no Laboratório com tutorial e mutações, com Arthur revelando itens, para detectar regressões entre os três recursos. Repetir após nova rodada e troca de personagem. **Validação realizada em ambiente isolado:** 14/14 casos automatizados da lógica real do servidor passaram (incluindo a rejeição de movimentos antigos no handler real), a verificação sintática de 16 arquivos TypeScript/TSX não encontrou erros e nove verificações isoladas da função de segurança do cliente passaram. **Ainda faltam** a execução da suíte Jest do frontend, os builds completos do servidor e cliente, os testes de rede em partida multiplayer e a avaliação no Kali. A habilidade não deve ser mesclada à `main` até essas verificações.
+
+---
+
+## Pacote conjunto — Tutorial do Laboratório + Cola de Prova do Arthur (28/11/2026)
+
+O [PR #16](https://github.com/MaxRp1/BomberIF/pull/16) reúne duas funcionalidades anteriormente desenvolvidas em PRs independentes: a introdução progressiva do Laboratório (PR #16) e a habilidade passiva **Cola de Prova** de Arthur (trabalho do [PR #17](https://github.com/MaxRp1/BomberIF/pull/17)). A integração preserva as modificações das duas implementações em `client/src/game/components/canvas/index.tsx`: o carregamento e a barreira de prontidão do tutorial continuam ativos, e a renderização privada das pistas do Arthur foi adicionada após o desenho dos blocos.
+
+**Validação:** o usuário confirmou funcionamento da habilidade do Arthur em jogo. Não há registro de validação conjunta com o aviso do Laboratório, nem de novos builds ou testes automatizados depois desta integração. O pacote permanece em rascunho até essa conferência.
+
+**Testes disponíveis:** `cd server && yarn test:lab-intro && yarn test:arthur` e os scripts de regressão anteriores. A compilação do frontend (`cd client && yarn build`) também deve ser executada. Na verificação manual, usar dois navegadores, com pelo menos um jogador selecionando Arthur; o tutorial só aparece quando o stage é Laboratório e não deve modificar a habilidade, a sincronização de ready ou a privacidade das pistas.
+
+---
+
+## Recurso em validação — Arthur: Cola de Prova (28/11/2026)
+
+**Estado:** implementação e validação funcional do Arthur relatada pelo responsável; trabalho original no [PR #17](https://github.com/MaxRp1/BomberIF/pull/17), agora consolidado no [PR #16](https://github.com/MaxRp1/BomberIF/pull/16) junto com a introdução do Laboratório. A combinação ainda **não foi integrada à `main`**; faltam testes conjuntos. Arthur foi identificado como **sprite `4.png`** mediante comparação da ficha ilustrada no GDD com `client/public/sprites/chars/4.png`. Os quatro personagens anteriormente dotados de habilidades próprias continuam intactos.
+
+### Comportamento da habilidade passiva
+
+- **Nome:** Cola de Prova. **Personagem:** Arthur (aluno de BSI, ID de sprite 4). **Ativação:** automática, enquanto o personagem local estiver vivo/ativo. **Recarga:** nenhuma.
+- **Raio:** até 2 células em **distância Manhattan** entre `player.getAxes()` e as coordenadas `[linha, coluna]` do bloco; deslocamentos diagonais somam os passos dos dois eixos. A área de leitura tem forma de losango (até 13 células incluindo o centro).
+- **Alvos:** somente blocos **destrutíveis (`t === 'D'`) que ainda escondem algum power-up (`b` inteiro entre 1 e 9)**. O ícone é desenhado discretamente sobre o bloco, com moldura translúcida em pixel art. Blocos indestrutíveis, bombas, itens já revelados (`t === 'B'`), blocos sem bônus e blocos em destruição não geram pistas.
+- **Visibilidade:** somente o canvas do usuário que controla Arthur desenha as pistas; nenhum evento de rede, `BlockDTO` ou regra do servidor precisa mudar. Outros jogadores continuam vendo os blocos normais, mesmo próximos do Arthur.
+- **Sem violar o Laboratório:** o ícone informa o **tipo de power-up**, e a borda roxa pode indicar que o item tem uma mutação misteriosa. As variantes `'buff'` e `'virus'` são traduzidas para o **mesmo** dado visual `mysterious: true`, sem expor qual resultado será aplicado após a coleta. Os itens normais mantêm indicação discreta em verde-água. A habilidade vale no Campo, Laboratório e Refeitório.
+- **Sem vantagem extra:** Cola de Prova não aumenta alcance, dano, velocidade ou número de bombas; tampouco destrói blocos ou coleta itens à distância. É apenas uma habilidade de **informação e planejamento**.
+
+### Organização do código
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `shared/arthur.ts` | Constantes `ARTHUR_SPRITE_ID=4`, raio de 2 casas; função pura `getArthurHiddenBonusHint()`, com filtragem de blocos e anonimização de buff/vírus. |
+| `client/src/game/util/arthurVision.ts` | Renderizador local `renderArthurHiddenBonuses()`, consultando a grade atual de blocos e recortando o ícone da spritesheet real. |
+| `client/src/game/components/canvas/index.tsx` | Chamada do renderizador após a arena, sem alterar o ciclo de ticks, colisões ou lógica multiplayer. |
+| `client/src/site/components/lobby/characterSelect.tsx` | Identifica o ID 4 como Arthur e apresenta sua habilidade na seleção. |
+| `server/test/arthur.test.ts` | Cinco casos automatizados: exclusividade e jogador ativo, raio Manhattan, elegibilidade dos blocos, sprites 1–9 e igualdade de aparência entre buff/vírus. |
+| `server/package.json` | Script `yarn test:arthur`. |
+| `GDD_BomberIF_Final` | Seção 4 (contexto narrativo) e seção 5, ficha Arthur, atualizadas no Google Drive. |
+
+### Verificação e publicação
+
+A regra isolada equivalente em TypeScript foi exercitada localmente com `ts-node`, com **5/5 testes aprovados**. **Ainda não foram executados** o build integral do cliente/servidor, as demais suítes do repositório ou um teste visual e multiplayer no Kali. Isso deve ser validado **antes de integrar à main**, verificando também que um rival ao lado do Arthur não vê marcações.
+
+```bash
+cd ~/BomberIF
+git fetch origin
+git switch --track origin/feat/lab-intro-first-visit-2026-11-28
+cd server
+yarn test:arthur
+yarn test:virus
+yarn test:lobby
+yarn test:ranking
+yarn typecheck
+yarn build
+cd ../client
+yarn build
+```
+
+**Validação manual:** em dois navegadores, selecionar Arthur (ID 4) e outro personagem, iniciar partidas nos três cenários; aproximar-se e afastar-se de blocos com itens; verificar alcance de 2 casas e invisibilidade ao rival; destruir o bloco; verificar sprites de Bomba (ID 1) e dos power-ups 2–9; no Laboratório confirmar que itens mutados têm sinal roxo igual para buffs e vírus. Não confundir ausência de pista com falha: o bloco pode estar vazio ou fora do raio.
+
+---
+
+## Recurso em desenvolvimento — introdução progressiva do Laboratório (28/11/2026)
+
+**Branch:** `feat/lab-intro-first-visit-2026-11-28`, [PR #16](https://github.com/MaxRp1/BomberIF/pull/16) consolidado com o recurso Cola de Prova do Arthur, originalmente no PR #17. As duas funcionalidades ainda não foram mescladas à `main`. O estado do PR #14 e a distribuição dos mapas/mutações continuam os mesmos.
+
+### UX e regras
+
+- Ao iniciar uma rodada no **Laboratório** (`stage === 1`), é exibida uma introdução pixel art com explicação das mutações antes da liberação dos controles. **Campo (0)** e **Refeitório (2)** não exibem esse aviso.
+- **Primeira visita no navegador:** tela completa com os oito itens elegíveis, as probabilidades por item (**50% normal / 25% buff / 25% vírus**), a aparência misteriosa dos itens mutados e a revelação pelo HUD após coletar. Pode ser dispensada por **ENTENDI** ou automaticamente depois de **9 segundos**.
+- **Visitas seguintes:** lembrete compacto com o mesmo sorteio e aviso do glitch roxo. Pode ser dispensado por **CONTINUAR** ou automaticamente depois de **2,8 segundos**.
+- O reconhecimento da primeira visita fica no `localStorage`, chave `bomberif.lab-intro-seen.v1`. Quando indisponível (p. ex. restrições de privacidade), um marcador em memória mantém o modo compacto ao menos nas próximas rodadas da mesma página. Não é uma preferência persistida na conta, na sala ou no servidor.
+- **Multiplayer:** dispensar o painel não inicia a rodada unilateralmente. O `ready` só é emitido quando o carregamento de assets terminou **e** o aviso local foi concluído. Até receber o `ready` coletivo de todos os participantes, o jogador vê "Aguardando os outros jogadores". O timer, movimento e bombas continuam inativos; quando todos estiverem prontos, o fluxo já existente inicia a arena para todos. Os botões não oferecem vantagem de tempo sobre quem ainda lê.
+- A UI tem `role=dialog`, botão acessível, estilo retrô, layout adaptável a telas pequenas/landscape e fechamento automático; o ciclo de vida cancela o timeout ao desmontar a tela. Sair da partida ou receber resultado remove o aviso.
+
+### Código e testes
+
+| Arquivo | Alteração |
+|---|---|
+| `shared/labIntro.ts` | Regras puras de cenário, primeira visita, duração e pré-condição de `ready`. |
+| `client/src/game/components/labIntro/index.tsx` | Sobreposição de instruções, resumo, estado de espera, tempo limite e botões. |
+| `client/src/game/components/canvas/index.tsx` | Identifica primeira visita e stage; bloqueia readiness até assets + aviso, sem alterar as mecânicas existentes. |
+| `client/src/game/util/assets.ts` | Permite callback de carregamento para integrar com a barreira de início da rodada. |
+| `server/test/labIntro.test.ts` | Testes de elegibilidade, alternância primeira/recorrente, durações e prontidão. |
+| `server/package.json` | Script `yarn test:lab-intro`. |
+
+**Validação proposta no Kali:** `cd server && yarn test:lab-intro && yarn test:virus && yarn test:lobby && yarn test:ranking && yarn typecheck && yarn build`; depois `cd ../client && yarn build`. Testar dois navegadores com armazenamento limpo no Laboratório, um no aviso completo e outro no resumo, clique antecipado, timeout automático, espera coletiva, fechamento por saída e comportamento sem telas extras em Campo/Refeitório. Nenhuma execução dessas verificações foi informada nesta implementação; os testes foram adicionados ao repositório, mas ainda devem ser executados no ambiente com dependências instaladas.
+
+**GDD correspondente:** `GDD_BomberIF_Final` (Google Drive), seção "Mutações dos power-ups — Laboratório" e novo parágrafo "Aviso de entrada no Laboratório — apresentação progressiva".
+
+---
+
 
 ## Estado vigente — integração do PR #14 (23/11/2026)
 

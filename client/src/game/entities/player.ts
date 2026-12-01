@@ -1,6 +1,14 @@
+import { VICTOR_SPRITE_ID } from '#/victor'
+import { ADRIANA_SPRITE_ID, rotationActive } from '#/adriana'
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
-import { MoveDTO, PlayerDTO, SIDES } from '#/dto'
-import { LABORATORY_STAGE, LINEAR_NOTICE_DURATION_MS, LinearMutation, PingEffectState, SignalMotion, activatePingOnBombPlaced, applyGraphPickup, applyPingPickup, canPickUpBomb, carrySpeedMultiplier, effectiveBombReach, firewallExplosionImmune, initialPingEffect, initialSignalMotion, graphControlsInverted, graphHeldMovement, graphSpeedMultiplier, pingSpeedMultiplier, reachAfterFling, resetPingUpgrades, signalPickupMode, stunVisualAt, updateSignalMotion } from '#/virus'
+import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
+import { JOSELICE_CLEANSE_FLASH_MS, JOSELICE_SPRITE_ID, cleanseAllPenalties } from '#/joselice'
+import { FLEX_SPRITE_ID, FlexEditMode } from '#/flex'
+import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
+import { RIAN_SPRITE_ID } from '#/rian'
+import { flexLocalTarget } from '~/game/util/flex'
+import { BacktrackApplyDTO, MoveDTO, PlayerDTO, SIDES } from '#/dto'
+import { LABORATORY_STAGE, LINEAR_NOTICE_DURATION_MS, PING_FIRST_PICKUP_PERCENT, PING_NEXT_PICKUP_PERCENT, LinearMutation, PingEffectState, SignalMotion, activatePingOnBombPlaced, applyGraphPickup, applyPingPickup, canPickUpBomb, carrySpeedMultiplier, effectiveBombReach, firewallExplosionImmune, initialPingEffect, initialSignalMotion, graphControlsInverted, graphHeldMovement, graphSpeedMultiplier, pingSpeedMultiplier, reachAfterFling, resetPingUpgrades, signalPickupMode, stunVisualAt, updateSignalMotion } from '#/virus'
 import { animate, AnimControl } from '~/game/animations/animation'
 import { drawKickDizziness } from '~/game/animations/dizzy'
 import { PLAYER_D, PLAYER_DH, PLAYER_K, PLAYER_L, PLAYER_LH, PLAYER_R, PLAYER_RH, PLAYER_U, PLAYER_UH } from '~/game/animations/player'
@@ -10,7 +18,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitKill, emitMove, emitPlaceBomb, emitStunFire } from '~/services/socket'
+import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -42,6 +50,41 @@ export interface Player {
   invulnerableUntil : number
   hasBlastVision    : boolean
   isMamedes         : boolean
+  isValkenedy       : boolean
+  isJoselice        : boolean
+  isFlex            : boolean
+  isAdriano         : boolean
+  isRian            : boolean
+  isAdriana         : boolean
+  adrianaRotationUntil : number
+  adrianaPending    : boolean
+  adrianaRequestedAt : number
+  rianGcPending     : boolean
+  rianGcRequestedAt : number
+  rianFlashUntil    : number
+  rianNotice        : string
+  rianNoticeUntil   : number
+  cacheFlashUntil   : number
+  cacheBonusCount   : number
+  flexPending       : boolean
+  flexRequestedAt   : number
+  flexFlashUntil    : number
+  flexFlashAxes     : [number,number]
+  flexFlashMode     : FlexEditMode|null
+  flexNotice        : string
+  flexNoticeUntil   : number
+  cleansePending    : boolean
+  cleanseRequestedAt: number
+  cleanseFlashUntil : number
+  cleanseNotice     : string
+  cleanseNoticeUntil: number
+  backtrackPending  : boolean
+  backtrackRequestAt: number
+  backtrackFlashUntil: number
+  backtrackFlashFromX: number
+  backtrackFlashFromY: number
+  backtrackNotice: string
+  backtrackNoticeUntil: number
   spriteId          : number
   stunnedUntil      : number
   mamedesStunUntil  : number
@@ -57,6 +100,9 @@ export interface Player {
   holdNoticeUntil   : number
   holdSpeedBuffSuppressed: boolean
   pingEffect         : PingEffectState
+  positivePingPickups: number
+  positivePingPercent: number
+  activePositivePingPercent: number
   pingNoticeMode     : 'buff'|'virus'|null
   pingNoticeUntil    : number
   invertedUntil : number
@@ -112,6 +158,9 @@ export interface Player {
   applyPingBonus       : (stage:number, mutation:LinearMutation|undefined) => void
   handleBomb           : (state:GameState) => void
   useStunSkill        : () => void
+  useCharacterSkill  : (state?:GameState) => void
+  applyJoseliceCleanse: (cooldownMs:number) => void
+  applyBacktrack     : (dto:BacktrackApplyDTO) => void
   applyStun           : (durationMs?:number, effect?:'mamedes'|'dizzy') => void
   placeBomb            : (state:GameState) => void
   holdBomb             : (state:GameState) => void
@@ -151,6 +200,41 @@ export function PlayerFactory (props:PlayerProps) : Player {
     hasOverclock: props.sprite === 2,
     hasBlastVision: props.sprite === 2,
     isMamedes: props.sprite === MAMEDES_SPRITE_ID,
+    isValkenedy: props.sprite === VALKENEDY_SPRITE_ID,
+    isJoselice: props.sprite === JOSELICE_SPRITE_ID,
+    isFlex: props.sprite === FLEX_SPRITE_ID,
+    isAdriano: props.sprite === ADRIANO_SPRITE_ID,
+    isRian: props.sprite === RIAN_SPRITE_ID,
+    isAdriana: props.sprite === ADRIANA_SPRITE_ID,
+    adrianaRotationUntil:0,
+    adrianaPending:false,
+    adrianaRequestedAt:0,
+    rianGcPending:false,
+    rianGcRequestedAt:0,
+    rianFlashUntil:0,
+    rianNotice:'',
+    rianNoticeUntil:0,
+    cacheFlashUntil:0,
+    cacheBonusCount:0,
+    flexPending:false,
+    flexRequestedAt:0,
+    flexFlashUntil:0,
+    flexFlashAxes:[-1,-1],
+    flexFlashMode:null,
+    flexNotice:'',
+    flexNoticeUntil:0,
+    cleansePending:false,
+    cleanseRequestedAt:0,
+    cleanseFlashUntil:0,
+    cleanseNotice:'',
+    cleanseNoticeUntil:0,
+    backtrackPending:false,
+    backtrackRequestAt:0,
+    backtrackFlashUntil:0,
+    backtrackFlashFromX:0,
+    backtrackFlashFromY:0,
+    backtrackNotice:'',
+    backtrackNoticeUntil:0,
     spriteId: props.sprite,
     stunnedUntil: 0,
     mamedesStunUntil: 0,
@@ -169,6 +253,9 @@ export function PlayerFactory (props:PlayerProps) : Player {
     holdNoticeUntil: 0,
     holdSpeedBuffSuppressed: false,
     pingEffect: initialPingEffect(),
+    positivePingPickups:0,
+    positivePingPercent:0,
+    activePositivePingPercent:0,
     pingNoticeMode: null,
     pingNoticeUntil: 0,
     invertedUntil: 0,
@@ -228,6 +315,9 @@ export function PlayerFactory (props:PlayerProps) : Player {
   player.applyPingBonus = applyPingBonus.bind(player)
   player.handleBomb = handleBomb.bind(player)
   player.useStunSkill = useStunSkill.bind(player)
+  player.useCharacterSkill = useCharacterSkill.bind(player)
+  player.applyJoseliceCleanse = applyJoseliceCleanse.bind(player)
+  player.applyBacktrack = applyBacktrack.bind(player)
   player.applyStun = applyStun.bind(player)
   player.placeBomb = placeBomb.bind(player)
   player.holdBomb = holdBomb.bind(player)
@@ -289,10 +379,13 @@ function onVisibilityChange (this:Player) {
 
 function keydownListener (this:Player, event:KeyboardEvent, state:GameState) {
   event.preventDefault()
-  if (!this.active || Date.now() < this.stunnedUntil) return
+  if (!this.active) return
   const key = event.key.toUpperCase()
+  // Joselice é a ÚNICA personagem que pode usar a habilidade mesmo
+  // atordoada; o tratamento de E deve ocorrer antes do bloqueio geral.
+  if (key === 'E' && !event.repeat) this.useCharacterSkill(state)
+  if (Date.now() < this.stunnedUntil) return
   if (key === ' ') this.isSpaceHeld = true
-  if (key === 'E' && !event.repeat) this.useStunSkill()
   if (this.moveKeys[key]) {
     this.heldMoveKeys.add(key)
     this.refreshMovement()
@@ -344,7 +437,7 @@ function removeGamepadSupport (this:Player, state:GameState) {
 function refreshMovement (this:Player) {
   const previousMoving = this.moving
   const now = Date.now()
-  const active = this.active && now >= this.stunnedUntil
+  const active = this.active && now >= this.stunnedUntil && !this.backtrackPending
   const inverted = graphControlsInverted(this, now)
   this.lastGraphInverted = inverted
 
@@ -382,6 +475,34 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
+  if(this.myself && this.adrianaPending && now-this.adrianaRequestedAt>2500){
+    this.adrianaPending=false
+  }
+  if(this.myself && this.rianGcPending && now-this.rianGcRequestedAt>2500){
+    this.rianGcPending=false
+    this.rianNotice='SEM RESPOSTA'
+    this.rianNoticeUntil=now+1500
+  }
+  if (this.myself && this.flexPending && now-this.flexRequestedAt>2500) {
+    this.flexPending=false
+    this.flexNotice='SEM RESPOSTA'
+    this.flexNoticeUntil=now+1400
+  }
+  if (this.myself && this.cleansePending && now - this.cleanseRequestedAt > 2500) {
+    this.cleansePending=false
+    this.cleanseNotice='SEM RESPOSTA'
+    this.cleanseNoticeUntil=now+1400
+  }
+  if (this.myself && this.backtrackPending) {
+    if (now - this.backtrackRequestAt < 2500) return
+    // Conexão perdida ou confirmação sem resposta: jamais travar os controles.
+    this.backtrackPending=false
+    this.backtrackNotice='SEM RESPOSTA'
+    this.backtrackNoticeUntil=now+1500
+    this.heldMoveKeys.clear()
+    this.gamepadDirection=null
+    this.refreshMovement()
+  }
   // Mudanças de inversão não alteram mais o mapeamento das teclas.
   if (this.myself && graphControlsInverted(this, now) !== this.lastGraphInverted) {
     this.refreshMovement()
@@ -524,6 +645,13 @@ function applyPingBonus (
     this.pingNoticeUntil = 0
     return
   }
+  // Guarda a parcela positiva separadamente: a cura da Joselice deve
+  // remover o Ping Alto sem apagar bônus positivos já acumulados.
+  if (this.isJoselice && mutation === 'buff') {
+    this.positivePingPercent += this.pingEffect.pickups === 0
+      ? PING_FIRST_PICKUP_PERCENT : PING_NEXT_PICKUP_PERCENT
+    this.positivePingPickups++
+  }
   this.pingEffect = applyPingPickup(this.pingEffect, stage, mutation)
   this.pingNoticeMode = mutation
   this.pingNoticeUntil = Date.now() + LINEAR_NOTICE_DURATION_MS
@@ -561,6 +689,9 @@ function applySignalBonus (
     // Download Limitado também elimina os upgrades Ping, inclusive
     // um efeito de 3s que tenha sido ativado por bomba anteriormente.
     this.pingEffect = resetPingUpgrades()
+    this.positivePingPickups=0
+    this.positivePingPercent=0
+    this.activePositivePingPercent=0
     this.pingNoticeMode = null
     this.pingNoticeUntil = 0
     // Mantém a possibilidade de apanhar bombas adversárias, mas a
@@ -584,6 +715,131 @@ function handleBomb (this:Player, state:GameState) {
   }
   else {
     this.placeBomb(state)
+  }
+}
+
+// Roteador da ação especial: preserva o Mamedes e adiciona Valkenedy.
+function useCharacterSkill(this:Player,state?:GameState) {
+  if (this.isMamedes) return this.useStunSkill()
+  if (this.isFlex) return useFlexSkill.call(this,state)
+  if (this.isAdriana) return useAdrianaRotation.call(this)
+  if (this.isRian) return useRianGarbageCollector.call(this)
+  if (this.isJoselice) return useJoseliceSkill.call(this)
+  if (!this.isValkenedy || !this.myself || !this.active) return
+  const now=Date.now()
+  if (this.backtrackPending || now < this.stunnedUntil || now < this.skillReadyAt) return
+  if (this.holding) {
+    this.backtrackNotice='SOLTE A BOMBA'
+    this.backtrackNoticeUntil=now+1400
+    return
+  }
+  if (now-this.lastSkillRequestAt<300) return
+  this.lastSkillRequestAt=now
+  this.backtrackPending=true
+  this.backtrackRequestAt=now
+  this.backtrackNotice='BUSCANDO ROTA'
+  this.backtrackNoticeUntil=now+2500
+  this.refreshMovement()
+  emitBacktrackRequest()
+}
+
+function useAdrianaRotation(this:Player){
+  if(!this.isAdriana||!this.myself||!this.active)return
+  const now=Date.now()
+  if(this.adrianaPending||now<this.stunnedUntil||now<this.skillReadyAt||
+     now<this.adrianaRotationUntil||now-this.lastSkillRequestAt<250)return
+  this.lastSkillRequestAt=now
+  this.adrianaPending=true
+  this.adrianaRequestedAt=now
+  emitAdrianaRotationRequest()
+}
+
+// A limpeza só é autorizada pelo servidor; nada é apagado aqui.
+function useRianGarbageCollector(this:Player){
+  if(!this.isRian||!this.myself||!this.active)return
+  const now=Date.now()
+  if(this.rianGcPending||now<this.stunnedUntil||now<this.skillReadyAt)return
+  if(now-this.lastSkillRequestAt<250)return
+  this.lastSkillRequestAt=now
+  this.rianGcPending=true
+  this.rianGcRequestedAt=now
+  this.rianNotice='VARRENDO MEMÓRIA'
+  this.rianNoticeUntil=now+2500
+  emitRianGcRequest()
+}
+
+// Flex transforma uma única casa em sua frente, nunca atualiza o terreno
+// por conta própria. Outros clientes enxergam a alteração após o broadcast.
+function useFlexSkill(this:Player,state?:GameState) {
+  if(!this.isFlex||!this.myself||!this.active||!state)return
+  const now=Date.now()
+  if(now<this.stunnedUntil||now<this.skillReadyAt||this.flexPending)return
+  if(now-this.lastSkillRequestAt<250)return
+  const target=flexLocalTarget(state,this)
+  if(!target){
+    this.flexNotice='POSIÇÃO BLOQUEADA'
+    this.flexNoticeUntil=now+1500
+    return
+  }
+  this.lastSkillRequestAt=now
+  this.flexPending=true
+  this.flexRequestedAt=now
+  this.flexNotice='EDITANDO TERRENO'
+  this.flexNoticeUntil=now+1800
+  emitFlexEditRequest(target.mode)
+}
+
+// Não permitir disparo local nem cooldown especulativo: a autorização
+// da cura vem do servidor e é recebida por TODOS os participantes.
+function useJoseliceSkill(this:Player) {
+  if (!this.isJoselice || !this.myself || !this.active) return
+  const now=Date.now()
+  // Sem bloqueio de stun: justamente permite sair do Mamedes e da
+  // tontura negativa do Chute mesmo sem conseguir se movimentar.
+  if (this.cleansePending || now<this.skillReadyAt) return
+  if (now-this.lastSkillRequestAt<250) return
+  this.lastSkillRequestAt=now
+  this.cleansePending=true
+  this.cleanseRequestedAt=now
+  this.cleanseNotice='ANALISANDO RECURSO'
+  this.cleanseNoticeUntil=now+2500
+  emitJoseliceCleanseRequest()
+}
+
+function applyJoseliceCleanse(this:Player,cooldownMs:number) {
+  if (!this.isJoselice || !this.active) return
+  const now=Date.now()
+  cleanseAllPenalties(this,now)
+  this.cleansePending=false
+  this.cleanseFlashUntil=now+JOSELICE_CLEANSE_FLASH_MS
+  this.cleanseNotice='RECURSO DEFERIDO'
+  this.cleanseNoticeUntil=now+1450
+  if (this.myself) {
+    this.skillReadyAt=now+cooldownMs
+    // Restaura imediatamente os controles físicos ainda pressionados.
+    this.refreshMovement()
+  }
+}
+
+// A posição e o cooldown só mudam com a confirmação oficial de todos os clientes.
+function applyBacktrack(this:Player,dto:BacktrackApplyDTO) {
+  const now=Date.now()
+  this.backtrackFlashFromX=this.x
+  this.backtrackFlashFromY=this.y
+  this.x=dto.x
+  this.y=dto.y
+  this.moving=0
+  this.movingSide={U:false,L:false,D:false,R:false}
+  this.backtrackFlashUntil=now+BACKTRACK_EFFECT_MS
+  this.backtrackPending=false
+  this.backtrackNotice='RETORNO CONCLUÍDO'
+  this.backtrackNoticeUntil=now+1200
+  if (this.myself) {
+    this.skillReadyAt=now+dto.cooldownMs
+    this.heldMoveKeys.clear()
+    this.gamepadDirection=null
+    this.isSpaceHeld=false
+    this.refreshMovement()
   }
 }
 
@@ -639,6 +895,8 @@ function placeBomb (this:Player, state:GameState) {
     axes,
     player     : this,
     playerIndex: this.index,
+    diagonal   : rotationActive(this.spriteId,this.adrianaRotationUntil,Date.now()),
+    rotationConfirmed: !this.isAdriana && this.spriteId!==VICTOR_SPRITE_ID,
     reach      : effectiveBombReach({
       baseReach: this.bombReach,
       virusUntil: this.linearVirusUntil
@@ -657,12 +915,14 @@ function placeBomb (this:Player, state:GameState) {
   // Só ativa Ping Zero/Alto se a bomba foi realmente colocada.
   // Tentativas bloqueadas, arremessos e chutes não contam.
   this.pingEffect = activatePingOnBombPlaced(this.pingEffect, Date.now())
+  if (this.isJoselice) this.activePositivePingPercent=this.positivePingPercent
   playBombSound()
 }
 
 function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
   if (!this.myself || !this.hold || this.holding || !bomb.armed ||
       bomb.holding || bomb.moving || bomb.flinging) return false
+  if(bomb.player?.spriteId===VICTOR_SPRITE_ID&&!bomb.rotationConfirmed)return false
   if (!canPickUpBomb(this.holdMutation, this.index, bomb.ownerIndex)) return false
   // Contato real: bombas remotas podem não existir como bloco no mapa local.
   if (!isCollidingForced(this, bomb)) return false
@@ -750,6 +1010,25 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.isSpaceHeld = false
   this.heldMoveKeys.clear()
   this.gamepadDirection = null
+  this.backtrackPending=false
+  this.adrianaPending=false
+  this.adrianaRotationUntil=0
+  this.rianGcPending=false
+  this.rianFlashUntil=0
+  this.rianNotice=''
+  this.rianNoticeUntil=0
+  this.cleansePending=false
+  this.flexPending=false
+  this.cacheFlashUntil=0
+  this.flexNotice=''
+  this.flexNoticeUntil=0
+  this.flexFlashUntil=0
+  this.cleanseNotice=''
+  this.cleanseNoticeUntil=0
+  this.cleanseFlashUntil=0
+  this.backtrackNotice=''
+  this.backtrackNoticeUntil=0
+  this.backtrackFlashUntil=0
   this.invertedUntilDeath = false
   this.invertedUntil = 0
   this.boostedUntil = 0

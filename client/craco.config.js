@@ -30,6 +30,17 @@ module.exports = {
       return webpackConfig
     }
   },
+  // Jest usa resolução própria, independente dos aliases do Webpack.
+  jest: {
+    configure: jestConfig => ({
+      ...jestConfig,
+      moduleNameMapper: {
+        ...jestConfig.moduleNameMapper,
+        '^~/(.*)$': '<rootDir>/src/$1',
+        '^#/(.*)$': '<rootDir>/../shared/$1'
+      }
+    })
+  },
   devServer: {
     https: {
       cert: join(homedir(), '.ssl', 'cert.pem'),

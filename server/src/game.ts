@@ -1,9 +1,17 @@
+import { VICTOR_SPRITE_ID, stampVictorFuse } from '#/victor'
+import { stampAdrianaBomb } from '~/adriana'
+import { ADRIANA_SPRITE_ID } from '#/adriana'
 import { Server } from 'socket.io'
 import { FRANK_SPRITE_ID } from '#/constants'
 import { KICK_VIRUS_STUN_MS } from '#/virus'
 import { FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmPickupDTO, IhmResultDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO } from '#/dto'
 import { Socket } from '~/extends'
 import { claimIhmPickup, registerDefeat } from '~/ranking'
+import { backtrackingMoveEpochAllowed, clearBacktrackingForSocket, trackBacktrackingMove } from '~/backtracking'
+import { onFlexBombPlaced, onFlexBonusPicked } from '~/flex'
+import { cachePositivePickup } from '#/adrianoCache'
+import { registerRianBomb } from '~/rian'
+import type { AdrianoCacheShareDTO } from '#/dto'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
@@ -13,15 +21,27 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   if (!dto || isStunned(socket)) return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return
+  if (!backtrackingMoveEpochAllowed(socket,dto.q) || socket.data.backtrackPending) return
+  trackBacktrackingMove(socket,Date.now(),dto.x,dto.y)
 
   socket.data.playerX = dto.x
   socket.data.playerY = dto.y
+  if (dto.s==='U'||dto.s==='D'||dto.s==='L'||dto.s==='R') socket.data.flexFacing=dto.s
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('mv', dto)
 }
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
-  if (isStunned(socket)) return
+  if (isStunned(socket)) {
+    if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID) && typeof dto?.i==='string')
+      socket.emit('rian_bomb_reject',{id:dto.i})
+    return
+  }
+  if (!dto || !Array.isArray(dto.a)) return
+  if (!registerRianBomb(socket,dto)) return
+  stampAdrianaBomb(socket,dto)
+  stampVictorFuse(dto,socket.data.spriteId)
+  onFlexBombPlaced(socket,dto.i,dto.a,dto.victorFuseMs)
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('pb', dto)
 }
@@ -72,18 +92,46 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
   if (isStunned(socket)) return
+  socket.data.backtrackHolding=true
+  // Bombas podem detonar enquanto são carregadas, sem evento de liberação.
+  // Limite de segurança evita bloquear a habilidade para sempre.
+  socket.data.backtrackHoldingUntil=Date.now()+4000
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('hb', dto)
 }
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
   if (isStunned(socket)) return
+  socket.data.backtrackHolding=false
+  socket.data.backtrackHoldingUntil=0
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('fb', dto)
 }
 
 export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
-  io.to(socket.data.roomId).emit('nb', dto)
+  if (!dto || !Array.isArray(dto.a) || dto.a.length!==2) return
+  // O servidor só aceita a coleta de um bônus realmente REVELADO,
+  // ainda presente no mapa, e próximo do próprio jogador que solicitou.
+  const picked=onFlexBonusPicked(socket,dto.a)
+  if(!picked)return
+  const roomId=socket.data.roomId
+  io.to(roomId).emit('nb',dto)
+
+  // O estágio é atribuído pelo servidor na criação da rodada.
+  // Não assumir um mapa caso o socket ainda não tenha esse estado.
+  const stage=socket.data.gameStage
+  if(typeof stage!=='number')return
+  const positive=cachePositivePickup(
+    picked.bonus.b,stage,picked.bonus.mutation
+  )
+  if(!positive)return
+  const share:AdrianoCacheShareDTO={
+    roomId,collector:socket.data.index,sequence:picked.sequence,
+    b:positive.b,mutation:positive.mutation
+  }
+  // Broadcast único: vários Adrianos recebem, mas o coletor não
+  // aplica duas vezes o próprio item; cópias nunca geram outro 'nb'.
+  io.to(roomId).emit('adriano_cache_share',share)
 }
 
 // A variante do IHM e o alvo da morte são decididos exclusivamente
@@ -108,6 +156,7 @@ export function onIhmPickup(io:Server, socket:Socket, dto:IhmPickupDTO, random:(
 
   if (!registerDefeat(io, target)) return
   target.data.alive = false
+  clearBacktrackingForSocket(target)
 
   const result:IhmResultDTO = { p:target.data.index }
   // A vítima recebe confirmação direta inclusive se foi quem coletou.
@@ -140,6 +189,7 @@ export function onKill(
   // A identidade vem do socket, não do payload do navegador.
   if (!registerDefeat(io, socket)) return
   socket.data.alive = false
+  clearBacktrackingForSocket(socket)
 
   dto.p = socket.data.index
   io.to(socket.data.roomId).emit('kl', { p: dto.p })

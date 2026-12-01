@@ -8,6 +8,7 @@ import { Bonus, BonusFactory } from '~/game/entities/bonus'
 import { GameState } from '~/game/entities/state'
 import { Assets } from '~/game/util/assets'
 import { isColliding, stopPlayer } from '~/game/util/collision'
+import { emitFlexTerrainDestroyed } from '~/services/socket'
 
 export interface Blocks {
   blocks : (Block|Bonus|BombBlock|null)[][]
@@ -92,9 +93,16 @@ function nullifyBlock (this:Blocks['blocks'], axes:[number,number]) {
 }
 
 function putOneBlock (this:Blocks['blocks'], dto:BlockDTO, axes:[number,number]) {
-  const block = createBlock(dto, axes) as Block
-  block.render = (context:CanvasRenderingContext2D) => {
-    context.drawImage(Assets.stageSprite, 0, 208, 16, 16, block.x, block.y, 16, 16)
+  const block = createBlock({...dto}, axes)
+  if (!block) return
+  // Paredes I iniciais já estão pintadas na imagem da arena.
+  // Paredes I adicionadas durante a rodada (morte súbita) não estão.
+  // Preserve renderAndDestroy nos blocos D criados pelo Flex.
+  if (block.t === 'I') {
+    block.render = (context:CanvasRenderingContext2D) => {
+      context.drawImage(Assets.stageSprite, 0, 208, TILE_SIZE, TILE_SIZE,
+        block.x, block.y, TILE_SIZE, TILE_SIZE)
+    }
   }
   this[axes[0]][axes[1]] = block
 }
@@ -221,6 +229,9 @@ function tickPlayer (this:Blocks['blocks'], state:GameState) { //atualiza (tick)
 function renderAndDestroy (this:Block, context:CanvasRenderingContext2D, state:GameState) {
   if (this.destroying) {
     if (Date.now() > this.destroyTime) {
+      // A explosão é simulada em cada navegador; o servidor acompanha
+      // a revisão do bloco para não sobrescrever edições posteriores.
+      emitFlexTerrainDestroyed(this.axes,this.flexVersion ?? 0)
       state.blocks.destroyBlock(this.axes)
     }
     else {

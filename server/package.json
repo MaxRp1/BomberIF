@@ -21,7 +21,16 @@
     "typecheck": "tsc --noEmit --project tsconfig.json",
     "test:signal": "ts-node --transpile-only -r tsconfig-paths/register test/signal.test.ts",
     "test:ping": "ts-node --transpile-only -r tsconfig-paths/register test/ping.test.ts",
-    "test:hud": "ts-node --transpile-only -r tsconfig-paths/register test/mutationHud.test.ts"
+    "test:hud": "ts-node --transpile-only -r tsconfig-paths/register test/mutationHud.test.ts",
+    "test:lab-intro": "ts-node --transpile-only -r tsconfig-paths/register test/labIntro.test.ts",
+    "test:arthur": "ts-node --transpile-only -r tsconfig-paths/register test/arthur.test.ts",
+    "test:backtracking": "ts-node --transpile-only -r tsconfig-paths/register test/backtracking.test.ts",
+    "test:joselice": "ts-node --transpile-only -r tsconfig-paths/register test/joselice.test.ts",
+    "test:flex": "ts-node --transpile-only -r tsconfig-paths/register test/flex.test.ts",
+    "test:adriano": "ts-node --transpile-only -r tsconfig-paths/register test/adrianoCache.test.ts",
+    "test:rian": "ts-node --transpile-only -r tsconfig-paths/register test/rian.test.ts",
+    "test:adriana": "ts-node --transpile-only -r tsconfig-paths/register test/adriana.test.ts",
+    "test:victor": "ts-node --transpile-only -r tsconfig-paths/register test/victor.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

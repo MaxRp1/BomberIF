@@ -1,7 +1,12 @@
+import { onAdrianaRotation } from '~/adriana'
 import { Server } from 'socket.io'
 import { onFlingBomb, onFrankLifeUsed, onHoldBomb, onIhmPickup, onKickImpact, onKill, onMove, onMoveBomb, onNullifyBlock, onPlaceBomb } from '~/game'
 import { changeLobby, createLobby, exitPairing, joinRoom, onDisconnect, onReady, selectCharacter, sendToLobby, setLobbyReady, setUser } from '~/manager'
 import { onStunFire, onStunHit } from '~/stun'
+import { onBacktrackCancel, onBacktrackConfirm, onBacktrackRequest } from '~/backtracking'
+import { onJoseliceCleanse } from '~/joselice'
+import { onFlexBlockDestroyed, onFlexEdit } from '~/flex'
+import { onRianBombResolved, onRianGarbageCollect } from '~/rian'
 
 export default function ioListener (io:Server) {
 
@@ -42,6 +47,15 @@ export default function ioListener (io:Server) {
     socket.on('ihm_pickup', dto => onIhmPickup(io, socket, dto))
     socket.on('stun_fire', dto => onStunFire(io, socket, dto))
     socket.on('stun_hit', dto => onStunHit(io, socket, dto))
+    socket.on('backtrack_request', () => onBacktrackRequest(io,socket))
+    socket.on('backtrack_confirm', dto => onBacktrackConfirm(io,socket,dto))
+    socket.on('backtrack_cancel', dto => onBacktrackCancel(socket,dto))
+    socket.on('joselice_cleanse_request', () => onJoseliceCleanse(io,socket))
+    socket.on('flex_edit_request', dto => onFlexEdit(io,socket,dto))
+    socket.on('flex_terrain_destroyed', dto => onFlexBlockDestroyed(socket,dto))
+    socket.on('adriana_rotation_request', () => onAdrianaRotation(io,socket))
+    socket.on('rian_gc_request', () => onRianGarbageCollect(io,socket))
+    socket.on('rian_bomb_resolved', id => onRianBombResolved(socket,id))
 
   })
 

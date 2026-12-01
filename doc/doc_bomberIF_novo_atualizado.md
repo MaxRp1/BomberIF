@@ -1,3 +1,9 @@
+## Preparação experimental para Fly.io (01/12/2026)
+
+- Branch infra/flyio-sao-paulo: Dockerfile multi-stage Node 22, build/typecheck do backend e runtime não-root com bundle esbuild; contexto na raiz inclui server e shared, .dockerignore exclui dependências, builds e arquivos de credenciais. Fly Proxy termina HTTPS, backend HTTP 4000, health check GET /players/count. Uma máquina shared CPU, 512 MB, região gru, autostop desligado; deploy inicial exige --ha=false. Nome sugerido bomberif-maxrp1, ainda não reservado.
+- Frontend aceita REACT_APP_SERVER_URL opcional em tempo de build/dev para teste paralelo; padrões localhost e Render permanecem. Sem mudança no endereço público, sem serviço contratado nem deploy executado. Guia em doc/deploy_flyio.md. Testes de build, WebSocket, latência, multiplayer e custo pendentes. Não há alteração nas regras do GDD.
+- Limitação: dependências não têm lockfile versionado. A imagem instala usando yarn; reproduzibilidade integral requer trabalho separado.
+
 ## Integração na main — versão para testes coletivos (01/12/2026)
 
 - Por autorização do responsável, PR #22 (habilidades, tutorial do Laboratório e correções), PR #23 (Campo e tutorial) e PR #24 (ADM e seleção de mapas) integradas nessa ordem à main, via merge commits 397a656, c77795f e e32ba70. A árvore da main após os merges é equivalente à branch final do ADM. Os registros anteriores de rascunho/validação descrevem o histórico de desenvolvimento e não o estado atual de merge.

@@ -8,6 +8,7 @@ export const PAGES = {
   HELP: '/help'
 }
 
-export const SERVER_URL = ONDEV
+// Override opcional para comparar backends sem alterar o endpoint público padrão.
+export const SERVER_URL = process.env.REACT_APP_SERVER_URL || (ONDEV
   ? 'https://localhost:4000'
-  : 'https://bomberif-azij.onrender.com'
+  : 'https://bomberif-azij.onrender.com')

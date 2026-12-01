@@ -1,0 +1,19 @@
+# Contexto restrito ao backend e módulos compartilhados.
+**
+!Dockerfile
+!server/
+!server/**
+!shared/
+!shared/**
+**/node_modules
+**/build
+**/.git
+**/.env
+**/.env.*
+**/.ssl
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/.npmrc
+**/.yarnrc*

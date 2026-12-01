@@ -1,3 +1,23 @@
+## Aprovação do build de produção e autorização de publicação (01/12/2026)
+
+- Responsável compilou client na branch infra/flyio-sao-paulo, head 5509984: CRACO concluiu em 6,82 s, sem erros bloqueantes, JS gzip 168,34 kB (main.23c53583.js). Avisos de ESLint/React Hooks, acessibilidade e compatibilidade TypeScript 5.9.3 com parser legado foram registrados; não houve correções de gameplay nesta etapa.
+- Grep confirmou https://bomberif-maxrp1.fly.dev no bundle e source map e não encontrou https://bomberif-azij.onrender.com em build/static/js. O responsável autorizou merge e publicação oficial. README atualizado com recursos vigentes, execução local e infraestrutura. O artefato compilado está na VM do responsável; publicação e confirmação do GitHub Pages exigem push desse build. Render preservado para eventual rollback, condicionado à compatibilidade de versões.
+- Guia doc/deploy_flyio.md inclui publicação por worktree com push fast-forward. GDD preservado, pois não há alteração de gameplay. Os registros de pendência nas seções anteriores são históricos quanto ao build/autorizações; validação pública e retirada do Render não estão confirmadas.
+
+## Migração para Fly.io — validação e preparação de produção (01/12/2026)
+
+- Deploy inicial confirmado pelo responsável: aplicação bomberif-maxrp1, região gru, uma máquina shared CPU de 512 MB, porta 4000, health check 1/1 passando; GET https://bomberif-maxrp1.fly.dev/players/count retornou HTTP 200. O health check inicial falhou antes de o Node escutar e passou após a inicialização. Logs registraram requisições de https://localhost:3000; o responsável confirmou gameplay funcionando normalmente no novo backend.
+- PR #25 / infra/flyio-sao-paulo: endpoint padrão de produção em client/src/constants.ts alterado para https://bomberif-maxrp1.fly.dev; localhost:4000 continua padrão de desenvolvimento; REACT_APP_SERVER_URL preservado para teste/rollback em tempo de build/dev. O merge e a publicação da branch client ainda precisam ocorrer. Sem redeploy de backend nesta alteração de URL; Render preservado.
+- Benchmark HTTP GET /players/count: primeiro teste Fly.io 154,66 ms vs Render 356,26 ms; segundo teste instável nos dois (6484,83 vs 4789,42 ms, sem status HTTP registrado). Terceiro alternado: Fly.io 9/10 HTTP 200, média válida 299,87 ms; Render 10/10, 930,16 ms; nas nove rodadas comparáveis, Render 891,33 ms, redução média de 66,36% e Fly.io mais rápido em 8/9. Uma tentativa Fly.io falhou na resolução DNS (5,005 s); média de duração incluindo falha 770,41 ms. Não mede RTT real do Socket.IO nem comprova desempenho sob carga.
+- Pendências: build do cliente com a nova configuração, merge autorizado, publicação do frontend, validação pública e eventual desativação do Render após período de rollback. Conferir compatibilidade do backend anterior antes de usá-lo como fallback. Custos reais e regressão integral de quatro jogadores ainda não confirmados. Guia atualizado em doc/deploy_flyio.md. Sem alteração nas regras de gameplay, logo GDD preservado.
+- As seções históricas abaixo documentam estados anteriores e não devem ser interpretadas como configuração vigente.
+
+## Preparação experimental para Fly.io (01/12/2026)
+
+- Branch infra/flyio-sao-paulo: Dockerfile multi-stage Node 22, build/typecheck do backend e runtime não-root com bundle esbuild; contexto na raiz inclui server e shared, .dockerignore exclui dependências, builds e arquivos de credenciais. Fly Proxy termina HTTPS, backend HTTP 4000, health check GET /players/count. Uma máquina shared CPU, 512 MB, região gru, autostop desligado; deploy inicial exige --ha=false. Nome sugerido bomberif-maxrp1, ainda não reservado.
+- Frontend aceita REACT_APP_SERVER_URL opcional em tempo de build/dev para teste paralelo; padrões localhost e Render permanecem. Sem mudança no endereço público, sem serviço contratado nem deploy executado. Guia em doc/deploy_flyio.md. Testes de build, WebSocket, latência, multiplayer e custo pendentes. Não há alteração nas regras do GDD.
+- Limitação: dependências não têm lockfile versionado. A imagem instala usando yarn; reproduzibilidade integral requer trabalho separado.
+
 ## Integração na main — versão para testes coletivos (01/12/2026)
 
 - Por autorização do responsável, PR #22 (habilidades, tutorial do Laboratório e correções), PR #23 (Campo e tutorial) e PR #24 (ADM e seleção de mapas) integradas nessa ordem à main, via merge commits 397a656, c77795f e e32ba70. A árvore da main após os merges é equivalente à branch final do ADM. Os registros anteriores de rascunho/validação descrevem o histórico de desenvolvimento e não o estado atual de merge.

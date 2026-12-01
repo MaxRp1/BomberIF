@@ -8,6 +8,7 @@ export const PAGES = {
   HELP: '/help'
 }
 
-export const SERVER_URL = ONDEV
+// Override opcional em tempo de build/dev para testes e rollback de infraestrutura.
+export const SERVER_URL = process.env.REACT_APP_SERVER_URL || (ONDEV
   ? 'https://localhost:4000'
-  : 'https://bomberif-azij.onrender.com'
+  : 'https://bomberif-maxrp1.fly.dev')

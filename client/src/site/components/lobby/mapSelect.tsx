@@ -13,12 +13,14 @@ const choices: {stage:MapChoice;title:string;description:string}[]=[
 ]
 const Overlay=styled.div`
   position:fixed;inset:0;z-index:130;overflow:auto;
+  /* O Container do lobby usa pointer-events:none para liberar o cenário. */
+  pointer-events:auto;
   background:#10151e;color:#ffe7b8;isolation:isolate;
   display:flex;flex-direction:column;justify-content:space-between;
   box-sizing:border-box;padding:clamp(12px,3vw,32px);
 `
 const Scene=styled.div<{ $random:boolean }>`
-  position:fixed;inset:0;z-index:-2;display:grid;
+  position:fixed;inset:0;z-index:-2;display:grid;pointer-events:none;
   grid-template-columns:${p=>p.$random?'repeat(3,minmax(0,1fr))':'1fr'};
   background:#10151e;
   >div{min-width:0;min-height:0;overflow:hidden;}

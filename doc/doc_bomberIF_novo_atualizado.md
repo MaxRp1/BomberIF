@@ -1,3 +1,7 @@
+## Correção de interação — seletor de mapas (01/12/2026)
+
+- O Container do lobby usa pointer-events:none; o Overlay de seleção de mapas não reabilitava eventos de ponteiro, ao contrário da seleção de personagens. Isso impedia hover, clique e toque mesmo para o ADM. Overlay recebe pointer-events:auto; camada decorativa Scene recebe pointer-events:none, assim como Shade. Permissões do ADM e validação do servidor permanecem intactas. Diagnóstico por inspeção do CSS; confirmação visual no navegador pendente. Sem mudança de gameplay/GDD.
+
 ## Correção de tipagem — seletor de mapas (01/12/2026)
 
 - Corrigido TS7006 reportado no Kali: `onKeyDown` do Overlay em `mapSelect.tsx` recebe explicitamente `KeyboardEvent<HTMLDivElement>` do React. Os demais handlers do seletor não recebem parâmetros de evento; não há mudança na navegação, permissões ou gameplay. Sem uso de any ou supressão do compilador.

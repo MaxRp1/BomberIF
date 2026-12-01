@@ -1,3 +1,9 @@
+## Aprovação do build de produção e autorização de publicação (01/12/2026)
+
+- Responsável compilou client na branch infra/flyio-sao-paulo, head 5509984: CRACO concluiu em 6,82 s, sem erros bloqueantes, JS gzip 168,34 kB (main.23c53583.js). Avisos de ESLint/React Hooks, acessibilidade e compatibilidade TypeScript 5.9.3 com parser legado foram registrados; não houve correções de gameplay nesta etapa.
+- Grep confirmou https://bomberif-maxrp1.fly.dev no bundle e source map e não encontrou https://bomberif-azij.onrender.com em build/static/js. O responsável autorizou merge e publicação oficial. README atualizado com recursos vigentes, execução local e infraestrutura. O artefato compilado está na VM do responsável; publicação e confirmação do GitHub Pages exigem push desse build. Render preservado para eventual rollback, condicionado à compatibilidade de versões.
+- Guia doc/deploy_flyio.md inclui publicação por worktree com push fast-forward. GDD preservado, pois não há alteração de gameplay. Os registros de pendência nas seções anteriores são históricos quanto ao build/autorizações; validação pública e retirada do Render não estão confirmadas.
+
 ## Migração para Fly.io — validação e preparação de produção (01/12/2026)
 
 - Deploy inicial confirmado pelo responsável: aplicação bomberif-maxrp1, região gru, uma máquina shared CPU de 512 MB, porta 4000, health check 1/1 passando; GET https://bomberif-maxrp1.fly.dev/players/count retornou HTTP 200. O health check inicial falhou antes de o Node escutar e passou após a inicialização. Logs registraram requisições de https://localhost:3000; o responsável confirmou gameplay funcionando normalmente no novo backend.

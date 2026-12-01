@@ -1,3 +1,9 @@
+## Integração na main — versão para testes coletivos (01/12/2026)
+
+- Por autorização do responsável, PR #22 (habilidades, tutorial do Laboratório e correções), PR #23 (Campo e tutorial) e PR #24 (ADM e seleção de mapas) integradas nessa ordem à main, via merge commits 397a656, c77795f e e32ba70. A árvore da main após os merges é equivalente à branch final do ADM. Os registros anteriores de rascunho/validação descrevem o histórico de desenvolvimento e não o estado atual de merge.
+- Validação manual reportada no Kali: habilidades e associações dos personagens, Campo, visibilidade dos blocos da morte súbita e seletor após correção de pointer-events. Não há confirmação de execução integral de todas as suítes ou teste coletivo de quatro jogadores, transferência do ADM e regressões multiplayer.
+- Merge não publica o jogo: frontend compilado na branch client (GitHub Pages), backend de produção https://bomberif-azij.onrender.com, artefato compilado na branch server. Deploy de ambos e verificação pública pendentes. Preservar package.json da branch server, cujo serviço pode usar comando de início configurado no Render; não alterar a configuração do serviço sem conferir. Preferir commits fast-forward de publicação em vez de push --force dos scripts antigos.
+
 ## Correção de interação — seletor de mapas (01/12/2026)
 
 - O Container do lobby usa pointer-events:none; o Overlay de seleção de mapas não reabilitava eventos de ponteiro, ao contrário da seleção de personagens. Isso impedia hover, clique e toque mesmo para o ADM. Overlay recebe pointer-events:auto; camada decorativa Scene recebe pointer-events:none, assim como Shade. Permissões do ADM e validação do servidor permanecem intactas. Diagnóstico por inspeção do CSS; confirmação visual no navegador pendente. Sem mudança de gameplay/GDD.

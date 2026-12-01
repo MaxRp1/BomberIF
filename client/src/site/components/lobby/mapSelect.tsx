@@ -1,4 +1,5 @@
 import { useEffect,useRef,useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import styled from 'styled-components'
 import type { MapChoice } from '#/mapSelection'
 import { emitLobbyMapPreview } from '~/services/socket'
@@ -100,7 +101,7 @@ export default function MapSelect({stage,isHost,hostName,onConfirm,onBack}:Props
     emitLobbyMapPreview(next)
   }
   return <Overlay ref={overlayRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Seleção de mapa"
-    onKeyDown={e=>{
+    onKeyDown={(e:KeyboardEvent<HTMLDivElement>)=>{
       if(e.key==='Escape'){e.preventDefault();onBack();return}
       if(e.key==='Tab'){
         const buttons=Array.from(overlayRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[])

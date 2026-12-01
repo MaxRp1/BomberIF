@@ -1,3 +1,8 @@
+## Correção de tipagem — seletor de mapas (01/12/2026)
+
+- Corrigido TS7006 reportado no Kali: `onKeyDown` do Overlay em `mapSelect.tsx` recebe explicitamente `KeyboardEvent<HTMLDivElement>` do React. Os demais handlers do seletor não recebem parâmetros de evento; não há mudança na navegação, permissões ou gameplay. Sem uso de any ou supressão do compilador.
+- Correção exclusiva da PR #24. Novo build e teste visual/teclado no Kali pendentes. GDD permanece válido, sem mudança de regras.
+
 ## Correção visual — blocos da morte súbita (30/11/2026)
 
 - Relato de teste no Kali: blocos da contagem regressiva têm animação de queda e colisão, mas desaparecem visualmente ao pousar. Causa: putOneBlock passou a preservar a renderização do Flex; createBlock deixa paredes I sem desenho porque as iniciais já estão no fundo estático. Restaurado o desenho persistente somente para paredes I inseridas durante a rodada, usando o mesmo recorte 0,208,16,16 da animação. Blocos D do Flex preservam renderAndDestroy. Sem mudanças na física, cronômetro ou GDD.

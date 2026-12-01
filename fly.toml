@@ -1,4 +1,4 @@
-# Nome sugerido, sujeito à disponibilidade; use -a NOME no fly deploy.
+# Aplicação BomberIF criada e validada em gru; use -a bomberif-maxrp1 no deploy.
 app = "bomberif-maxrp1"
 primary_region = "gru"
 

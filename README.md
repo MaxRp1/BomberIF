@@ -1,136 +1,101 @@
-BomberIF
+# BomberIF
 
-🎮 Projeto original desenvolvido por Vinícius Nogueira Proença
+🎮 Projeto original desenvolvido por Vinícius Nogueira Proença  
 🚀 Atualmente mantido e expandido por Roniery Rodrigues Mota
 
-Sobre o projeto
+[**Jogar BomberIF**](https://maxrp1.github.io/BomberIF/)
 
-BomberIF é um jogo multiplayer online baseado em navegador, inspirado no clássico Bomberman e sucessor do projeto BomberTADS.
+## Sobre o projeto
 
-Com gráficos 2D em pixel art, os jogadores competem em partidas utilizando bombas, obstáculos e power-ups para superar seus adversários. O jogo utiliza como temática o ambiente acadêmico do IFNMG – Campus Januária, incluindo personagens e cenários inspirados na instituição.
+BomberIF é um jogo multiplayer online baseado em navegador, inspirado no clássico Bomberman e sucessor do BomberTADS. Com gráficos 2D em pixel art, até quatro jogadores competem utilizando bombas, obstáculos, habilidades e power-ups. A temática é o ambiente acadêmico do IFNMG — Campus Januária, com personagens e cenários inspirados na instituição.
 
-O projeto original foi desenvolvido por Vinícius Nogueira Proença. Este repositório é um fork que está recebendo continuidade e novas funcionalidades, com o objetivo de expandir e manter o projeto.
+Este repositório é um fork do projeto original de Vinícius Nogueira Proença, que recebe continuidade, novas funcionalidades e manutenção.
 
-Alterações e novas funcionalidades deste fork
+## Funcionalidades
 
-Entre as modificações realizadas durante a continuidade do projeto estão:
+- 12 personagens com habilidades exclusivas, seis ativas e seis passivas.
+- Três arenas: Campo (Chuva de Bolas, Bola Perdida e Prorrogação), Laboratório (mutações de oito power-ups: 50% normal, 25% buff e 25% vírus) e Refeitório (pisos lentos).
+- Introduções explicativas do Campo e do Laboratório.
+- Lobby com seleção de personagens, confirmação coletiva de Pronto e seleção de mapas pelo ADM; opção Aleatório.
+- Reação em cadeia de bombas, ranking de vitórias e tela de resultado sincronizada.
+- Interface retrô, controles por teclado e gamepad, correções de sincronização, retorno ao lobby e desconexões.
 
-Adição de um novo personagem;
+## Arquitetura e hospedagem
 
-Correções no sistema de explosões;
+| Componente | Tecnologia / ambiente |
+| --- | --- |
+| Frontend | React, TypeScript, CRACO, Canvas 2D, Styled Components e Redux; GitHub Pages (branch client) |
+| Backend | Node.js, Express, Socket.IO, TypeScript e esbuild |
+| Infraestrutura de produção | Fly.io, região São Paulo (gru), uma máquina compartilhada de 512 MB |
+| Código compartilhado | shared/ — DTOs, constantes e regras comuns |
 
-Correções no gerenciamento de eventos e comunicação via Socket.IO;
+A configuração padrão do frontend de produção utiliza `https://bomberif-maxrp1.fly.dev`. O desenvolvimento local continua utilizando `https://localhost:4000`. A variável `REACT_APP_SERVER_URL` permite escolher outro backend em tempo de build/dev. A integração do código não publica automaticamente o frontend; ver o guia de deploy para publicar na branch client.
 
-Adição de um novo cenário inspirado no refeitório;
+## Como rodar localmente
 
-Implementação de uma mecânica exclusiva para o cenário do refeitório: pisos que reduzem temporariamente a velocidade dos jogadores;
+Pré-requisitos: Node.js (22 utilizado no container), Yarn Classic, Git e mkcert. O desenvolvimento local utiliza HTTPS.
 
-Adição de diferentes variações visuais para os pisos especiais;
+```bash
+git clone https://github.com/MaxRp1/BomberIF.git
+cd BomberIF
+```
 
-Ajustes na geração e organização dos sprites;
+Instale e configure o mkcert, execute `mkcert -install` e gere certificados para localhost, 127.0.0.1 e, se necessário, o IP da rede local. Em Linux, salve como `~/.ssl/cert.pem` e `~/.ssl/key.pem`:
 
-Atualização e expansão da documentação técnica do projeto.
+```bash
+mkdir -p ~/.ssl
+mkcert -cert-file ~/.ssl/cert.pem -key-file ~/.ssl/key.pem localhost 127.0.0.1
+```
 
-O projeto continua em desenvolvimento, e novas funcionalidades e melhorias podem ser adicionadas futuramente.
+Backend (terminal 1, a partir da raiz):
 
-Créditos
+```bash
+cd server
+yarn install
+yarn dev
+```
 
-Criação original
+Frontend (terminal 2, a partir da raiz):
 
-👨‍💻 Vinícius Nogueira Proença
-🇧🇷 Desenvolvedor brasileiro
-✉️ profissional.viniciusproenca@gmail.com
-💻 LinkedIn
+```bash
+cd client
+yarn install
+yarn dev
+```
 
-Continuidade e desenvolvimento atual
+Acesse https://localhost:3000/BomberIF/. O backend local escuta na porta 4000.
 
-👨‍💻 Roniery Rodrigues Mota
+Para testar apenas o cliente contra o backend remoto, sem iniciar o servidor local:
 
-Responsável pela manutenção e continuidade deste fork, incluindo a implementação de novas funcionalidades, correções, recursos visuais e documentação técnica.
+```bash
+cd client
+REACT_APP_SERVER_URL=https://bomberif-maxrp1.fly.dev yarn dev
+```
 
-Como rodar localmente
+## Build, testes e publicação
 
-Preparativos
+O servidor possui scripts de regressão no `server/package.json`, incluindo ranking, lobby, cadeia de bombas, personagens, mutações e eventos ambientais.
 
-O projeto utiliza HTTPS durante o desenvolvimento local. Para isso, é necessário gerar certificados SSL utilizando o mkcert.
+```bash
+cd server
+yarn typecheck
+yarn build
+cd ../client
+yarn build
+```
 
-Instale o mkcert em seu sistema;
+Para publicar o backend, execute `fly deploy --remote-only --ha=false -a bomberif-maxrp1` na raiz do repositório, com flyctl autenticado e autorização. O frontend é compilado e publicado separadamente na branch client. Consulte o guia abaixo para evitar force-push, verificar o endpoint e realizar rollback.
 
-No terminal, gere os certificados utilizando um comando semelhante a:
+## Documentação
 
-mkcert localhost BomberIF 127.0.0.1 192.168.x.x 
+- [Documentação técnica atualizada](doc/doc_bomberIF_novo_atualizado.md)
+- [Guia de deploy Fly.io e publicação do frontend](doc/deploy_flyio.md)
+- [Documentação histórica](doc/doc_bomberIF_completo_recuperado.md)
 
-Substitua 192.168.x.x pelo endereço IP da sua rede local, caso necessário.
+## Créditos
 
-Coloque os certificados no diretório .ssl do seu sistema e renomeie os arquivos para:
+**Criação original:** Vinícius Nogueira Proença — desenvolvedor brasileiro (profissional.viniciusproenca@gmail.com).
 
-cert.pem key.pem 
+**Continuidade e desenvolvimento atual:** Roniery Rodrigues Mota — manutenção e continuidade deste fork, novas funcionalidades, correções, recursos visuais e documentação técnica.
 
-Faça as adaptações necessárias de acordo com o seu ambiente de desenvolvimento.
-
-Backend
-
-Clone este repositório:
-
-git clone https://github.com/MaxRp1/BomberIF.git 
-
-Acesse a pasta do servidor:
-
-cd BomberIF/server 
-
-Instale as dependências:
-
-yarn 
-
-Inicie o servidor de desenvolvimento:
-
-yarn dev 
-
-O servidor será iniciado, por padrão, na porta:
-
-4000 
-
-Frontend
-
-Abra outro terminal e acesse a pasta do cliente:
-
-cd BomberIF/client 
-
-Instale as dependências:
-
-yarn 
-
-Inicie o servidor de desenvolvimento:
-
-yarn dev 
-
-O jogo estará disponível em um endereço semelhante a:
-
-https://localhost:3000/BomberIF 
-
-Tecnologias utilizadas
-
-O projeto utiliza tecnologias como:
-
-TypeScript
-
-React
-
-Node.js
-
-Socket.IO
-
-HTML5 Canvas
-
-Styled Components
-
-Documentação
-
-A documentação técnica do projeto está disponível na pasta:
-
-doc/ 
-
-Ela reúne informações sobre a estrutura do código, funcionamento dos módulos e alterações realizadas durante a continuidade do desenvolvimento.
-
-BomberIF — Exploda, sobreviva e escape do jubilamento! 
-
+**BomberIF — Exploda, sobreviva e escape do jubilamento!**

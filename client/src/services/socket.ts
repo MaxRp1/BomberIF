@@ -1,3 +1,4 @@
+import type { MapChoice } from '#/mapSelection'
 import io from 'socket.io-client'
 import { BacktrackConfirmDTO, CallAnswerDTO, CallOfferDTO, CharacterSelectionDTO, FlingBombDTO, HoldBombDTO, IceCandidateDTO, IhmPickupDTO, JoinRoomDTO, KickImpactDTO, KillDTO, LobbyReadyDTO, MoveDTO, MoveBombDTO, NullifyBlockDTO, PlaceBombDTO, StunFireDTO, StunHitDTO, UserDTO } from '#/dto'
 import { SERVER_URL } from '~/constants'
@@ -85,6 +86,10 @@ export function emitIceCandidate (dto:IceCandidateDTO) {
 // A escolha de quem morre é exclusiva do servidor.
 export function emitIhmPickup (dto:IhmPickupDTO) {
   socket.emit('ihm_pickup', dto)
+}
+
+export function emitLobbyMapPreview(stage:MapChoice){
+  socket.emit('lobby_map_preview',{stage})
 }
 
 export function emitJoinRoom (dto:JoinRoomDTO) {

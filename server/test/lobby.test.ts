@@ -3,10 +3,11 @@ import test from 'node:test'
 import type { Server } from 'socket.io'
 import type { Socket } from '../src/extends'
 import { SPRITES } from '../../shared/constants'
+import { validMapChoice,resolveMapChoice } from '../../shared/mapSelection'
 import { ERRORS } from '../../shared/errors'
 import { cancelRankingRound } from '../src/ranking'
 import {
-  changeLobby, exitPairing, joinRoom, selectCharacter, setLobbyReady
+  changeLobby, exitPairing, joinRoom, previewLobbyMap, selectCharacter, setLobbyReady
 } from '../src/manager'
 
 interface Recorded {
@@ -130,7 +131,7 @@ test('personagem selecionado aparece no DTO de ambos os jogadores, mesmo repetid
     selectCharacter(s.io, s.players[0], { sprite: 8 })
     selectCharacter(s.io, s.players[1], { sprite: 8 })
     s.players.forEach(p => setLobbyReady(s.io, p, { ready: true }))
-    await joinRoom(s.io, s.players[1], { fillRoom: false })
+    await joinRoom(s.io, s.players[0], { fillRoom: false })
     const started = s.event('start_game')[0].payload
     assert.deepEqual(started.players.map((p: { sprite: number }) => p.sprite), [8, 8])
     assert.equal(s.players[0].data.spriteId, 8)
@@ -292,4 +293,80 @@ test('alterações de seleção e Pronto aparecem no snapshot recebido por todo 
     const updatedSnapshots = s.event('update_lobby')
     assert.equal(updatedSnapshots[updatedSnapshots.length - 1].payload.players[0].ready, false)
   } finally { s.cleanup() }
+})
+
+test('ADM é o primeiro membro do lobby e prévia abre após todos prontos',()=>{
+  const s=scenario(2)
+  try{
+    setLobbyReady(s.io,s.players[0],{ready:true})
+    let latest=s.event('update_lobby').at(-1)!.payload
+    assert.equal(latest.hostId,s.players[0].id)
+    assert.equal(latest.mapSelection,null)
+    previewLobbyMap(s.io,s.players[0],{stage:1})
+    assert.ok(s.error().includes(ERRORS.LOBBY_NOT_READY))
+    setLobbyReady(s.io,s.players[1],{ready:true})
+    latest=s.event('update_lobby').at(-1)!.payload
+    assert.deepEqual(latest.mapSelection,{stage:null})
+    assert.equal(s.event('open_game').length,0)
+  }finally{s.cleanup()}
+})
+test('só ADM muda prévia, alteração não inicia e voltar reinicia fase',()=>{
+  const s=scenario(2)
+  try{
+    s.players.forEach(p=>setLobbyReady(s.io,p,{ready:true}))
+    previewLobbyMap(s.io,s.players[1],{stage:1})
+    assert.ok(s.error().includes(ERRORS.HOST_ONLY))
+    previewLobbyMap(s.io,s.players[0],{stage:1})
+    assert.deepEqual(s.event('update_lobby').at(-1)!.payload.mapSelection,{stage:1})
+    previewLobbyMap(s.io,s.players[0],{stage:0})
+    assert.deepEqual(s.event('update_lobby').at(-1)!.payload.mapSelection,{stage:0})
+    assert.equal(s.event('start_game').length,0)
+    setLobbyReady(s.io,s.players[1],{ready:false})
+    assert.equal(s.event('update_lobby').at(-1)!.payload.mapSelection,null)
+    setLobbyReady(s.io,s.players[1],{ready:true})
+    assert.deepEqual(s.event('update_lobby').at(-1)!.payload.mapSelection,{stage:null})
+  }finally{s.cleanup()}
+})
+test('só ADM inicia; mapa confirmado chega ao estado da rodada',async()=>{
+  const s=scenario(2)
+  try{
+    s.players.forEach(p=>setLobbyReady(s.io,p,{ready:true}))
+    await joinRoom(s.io,s.players[1],{fillRoom:false,stage:2})
+    assert.ok(s.error().includes(ERRORS.HOST_ONLY))
+    assert.equal(s.event('open_game').length,0)
+    await joinRoom(s.io,s.players[0],{fillRoom:false,stage:2})
+    assert.equal(s.event('start_game')[0].payload.state.stage,2)
+  }finally{s.cleanup()}
+})
+test('ADM que sai transfere cargo para o próximo membro',async()=>{
+  const s=scenario(3)
+  try{
+    s.rooms.set('EFGH',new Set(['other']))
+    s.players.forEach(p=>setLobbyReady(s.io,p,{ready:true}))
+    previewLobbyMap(s.io,s.players[0],{stage:1})
+    await changeLobby(s.io,s.players[0],'EFGH')
+    const latest=s.event('update_lobby').filter(e=>e.to===s.lobbyId).at(-1)!.payload
+    assert.equal(latest.hostId,s.players[1].id)
+    assert.deepEqual(latest.mapSelection,{stage:null})
+    previewLobbyMap(s.io,s.players[1],{stage:0})
+    assert.deepEqual(s.event('update_lobby').at(-1)!.payload.mapSelection,{stage:0})
+  }finally{s.cleanup()}
+})
+test('validação rejeita estágios inválidos e preserva sorteio uniforme',async()=>{
+  const s=scenario(1)
+  try{
+    setLobbyReady(s.io,s.players[0],{ready:true})
+    for(const bad of [-1,3,1.2,'1',undefined,NaN]){
+      assert.equal(validMapChoice(bad),false)
+      previewLobbyMap(s.io,s.players[0],{stage:bad})
+    }
+    assert.equal(s.error().filter(e=>e===ERRORS.INVALID_MAP_SELECTION).length,6)
+    for(const stage of [0,1,2]){
+      assert.equal(validMapChoice(stage),true)
+      assert.equal(resolveMapChoice(stage,()=>{throw Error('não sortear')}),stage)
+      assert.equal(resolveMapChoice(null,()=>stage/3),stage)
+    }
+    await joinRoom(s.io,s.players[0],{fillRoom:false,stage:3})
+    assert.equal(s.event('open_game').length,0)
+  }finally{s.cleanup()}
 })

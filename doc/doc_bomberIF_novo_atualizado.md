@@ -1,3 +1,12 @@
+## Correção de interação — seletor de mapas (01/12/2026)
+
+- O Container do lobby usa pointer-events:none; o Overlay de seleção de mapas não reabilitava eventos de ponteiro, ao contrário da seleção de personagens. Isso impedia hover, clique e toque mesmo para o ADM. Overlay recebe pointer-events:auto; camada decorativa Scene recebe pointer-events:none, assim como Shade. Permissões do ADM e validação do servidor permanecem intactas. Diagnóstico por inspeção do CSS; confirmação visual no navegador pendente. Sem mudança de gameplay/GDD.
+
+## Correção de tipagem — seletor de mapas (01/12/2026)
+
+- Corrigido TS7006 reportado no Kali: `onKeyDown` do Overlay em `mapSelect.tsx` recebe explicitamente `KeyboardEvent<HTMLDivElement>` do React. Os demais handlers do seletor não recebem parâmetros de evento; não há mudança na navegação, permissões ou gameplay. Sem uso de any ou supressão do compilador.
+- Correção exclusiva da PR #24. Novo build e teste visual/teclado no Kali pendentes. GDD permanece válido, sem mudança de regras.
+
 ## Correção visual — blocos da morte súbita (30/11/2026)
 
 - Relato de teste no Kali: blocos da contagem regressiva têm animação de queda e colisão, mas desaparecem visualmente ao pousar. Causa: putOneBlock passou a preservar a renderização do Flex; createBlock deixa paredes I sem desenho porque as iniciais já estão no fundo estático. Restaurado o desenho persistente somente para paredes I inseridas durante a rodada, usando o mesmo recorte 0,208,16,16 da animação. Blocos D do Flex preservam renderAndDestroy. Sem mudanças na física, cronômetro ou GDD.
@@ -12,6 +21,14 @@
 
 - Corrigido TS18048 em `onBacktrackConfirm`: o prazo opcional `backtrackReadyAt` é normalizado uma única vez em `readyAt` com fallback zero, usado tanto na condição como no cálculo do tempo restante. Sem mudança de cooldown, comportamento ou GDD.
 - O typecheck do Kali apontava somente esse erro na branch das habilidades antes da correção. Reexecutar `yarn typecheck`, `yarn test:backtracking` e `yarn build` para validar. A correção é propagada às branches dependentes de Campo e ADM.
+
+## ADM e seleção de mapa (29/11/2026, em validação)
+
+- Branch feat/adm-selecao-mapas-2026-11-29 derivada da PR #23. Primeiro membro conectado do lobby (ordem de entrada no Set Socket.IO) é o ADM, identificado no placar. Se sair ou mudar de lobby, o próximo assume; ranking não altera essa ordem. Sem privilégios de combate, expulsão ou duplas nesta etapa.
+- Após todos marcarem Pronto, LobbyDTO contém hostId e mapSelection. Seletor abre automaticamente para todos; ADM navega por mouse, foco, clique/toque e setas esquerda/direita; outros acompanham prévia via lobby_map_preview. Voltar desmarca próprio Pronto e fecha seletor para todos; novo participante não pronto também invalida seleção. Prévia não inicia rodada.
+- Fundo usa recorte real de 240×224 dos PNGs de estágios, Canvas com image-rendering:pixelated; cobertura do viewport pode cortar bordas, miniaturas completas ficam no painel retrô. Aleatório mostra três cenários. Sem assets ou dependências novos.
+- Só ADM confirma join_room, servidor valida pertencimento, Pronto coletivo, ausência de pareamento e stage 0/1/2 ou null. Campo=0, Lab=1, Refeitório=2, null/ausente preserva sorteio uniforme. Escolha fixa não entra na fila legada fillRoom. Avisos de Lab/Campo e ready coletivo preservados.
+- Cinco novos testes escritos em server/test/lobby.test.ts e testes anteriores ajustados ao início pelo ADM. Quatro grupos de asserções isoladas passaram (valores válidos, rejeição, sorteio/fixo, ordem do ADM/transferência), usando shared/mapSelection.ts com hash Git conferido e constante STAGES=3; tsc --strict --noEmit desse módulo aprovado. A suíte de integração do lobby, typecheck/build completos e multiplayer continuam pendentes. Fundo e miniaturas carregam os três cenários antes da troca, sem refazer o Canvas a cada foco; Esc/Voltar cancela o próprio Pronto, Tab permanece nos controles do seletor, setas navegam. A prévia otimista do ADM não é sobrescrita por ecos atrasados. Sem merge/deploy.
 
 ## Campo — Aviso de partida (29/11/2026, em validação)
 

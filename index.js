@@ -5289,9 +5289,9 @@ var require_raw_body = __commonJS({
       if (done) {
         return readStream(stream, encoding, length, limit, wrap(done));
       }
-      return new Promise(function executor(resolve, reject) {
+      return new Promise(function executor(resolve, reject4) {
         readStream(stream, encoding, length, limit, function onRead(err, buf) {
-          if (err) return reject(err);
+          if (err) return reject4(err);
           resolve(buf);
         });
       });
@@ -33523,11 +33523,11 @@ var require_broadcast_operator = __commonJS({
        * @return a Promise that will be fulfilled when all clients have acknowledged the event
        */
       emitWithAck(ev, ...args) {
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve, reject4) => {
           args.push((err, responses) => {
             if (err) {
               err.responses = responses;
-              return reject(err);
+              return reject4(err);
             } else {
               return resolve(responses);
             }
@@ -33883,10 +33883,10 @@ var require_socket2 = __commonJS({
        */
       emitWithAck(ev, ...args) {
         const withErr = this.flags.timeout !== void 0;
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve, reject4) => {
           args.push((arg1, arg2) => {
             if (withErr) {
-              return arg1 ? reject(arg1) : resolve(arg2);
+              return arg1 ? reject4(arg1) : resolve(arg2);
             } else {
               return resolve(arg1);
             }
@@ -34958,11 +34958,11 @@ var require_namespace = __commonJS({
        * @return a Promise that will be fulfilled when all servers have acknowledged the event
        */
       serverSideEmitWithAck(ev, ...args) {
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve, reject4) => {
           args.push((err, responses) => {
             if (err) {
               err.responses = responses;
-              return reject(err);
+              return reject4(err);
             } else {
               return resolve(responses);
             }
@@ -35925,11 +35925,11 @@ var require_cluster_adapter = __commonJS({
           return localSockets;
         }
         const requestId = randomId();
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve, reject4) => {
           const timeout = setTimeout(() => {
             const storedRequest2 = this.requests.get(requestId);
             if (storedRequest2) {
-              reject(new Error(`timeout reached: only ${storedRequest2.current} responses received out of ${storedRequest2.expected}`));
+              reject4(new Error(`timeout reached: only ${storedRequest2.current} responses received out of ${storedRequest2.expected}`));
               this.requests.delete(requestId);
             }
           }, opts.flags.timeout || DEFAULT_TIMEOUT);
@@ -36146,11 +36146,11 @@ var require_cluster_adapter = __commonJS({
           return localSockets;
         }
         const requestId = randomId();
-        return new Promise((resolve, reject) => {
+        return new Promise((resolve, reject4) => {
           const timeout = setTimeout(() => {
             const storedRequest2 = this.customRequests.get(requestId);
             if (storedRequest2) {
-              reject(new Error(`timeout reached: missing ${storedRequest2.missingUids.size} responses`));
+              reject4(new Error(`timeout reached: missing ${storedRequest2.missingUids.size} responses`));
               this.customRequests.delete(requestId);
             }
           }, opts.flags.timeout || DEFAULT_TIMEOUT);
@@ -37332,6 +37332,63 @@ var CORS = {
 var MAX_PLAYERS = 4;
 var PORT = process.env.PORT || 4e3;
 
+// ../shared/adriana.ts
+var ADRIANA_SPRITE_ID = 3;
+var ADRIANA_ROTATION_MS = 8e3;
+var ADRIANA_COOLDOWN_MS = 15e3;
+function rotationActive(sprite, activeUntil, now) {
+  return sprite === ADRIANA_SPRITE_ID && now < (activeUntil ?? 0);
+}
+function rotationWindow(now) {
+  const activeUntil = now + ADRIANA_ROTATION_MS;
+  return { activeUntil, readyAt: activeUntil + ADRIANA_COOLDOWN_MS };
+}
+
+// src/adriana.ts
+function stampAdrianaBomb(socket, dto, now = Date.now()) {
+  if (socket.data.spriteId === ADRIANA_SPRITE_ID)
+    dto.diagonal = rotationActive(socket.data.spriteId, socket.data.adrianaRotationUntil, now);
+  else delete dto.diagonal;
+}
+function onAdrianaRotation(io3, socket, now = Date.now()) {
+  const roomId = socket.data.roomId;
+  const room = io3.sockets.adapter.rooms.get(roomId);
+  const remaining = () => ({
+    roomId,
+    p: socket.data.index,
+    activeMs: Math.max(0, (socket.data.adrianaRotationUntil ?? 0) - now),
+    readyInMs: Math.max(0, (socket.data.adrianaReadyAt ?? 0) - now)
+  });
+  if (!room || !room.has(socket.id) || !socket.connected || !socket.rooms.has(roomId) || socket.data.spriteId !== ADRIANA_SPRITE_ID || socket.data.alive !== true || socket.data.backtrackRoundReady !== true || !Number.isInteger(socket.data.index) || (socket.data.stunnedUntil ?? 0) > now || Array.from(room).some((id) => {
+    const peer = io3.sockets.sockets.get(id);
+    return !peer || peer.data.backtrackRoundReady !== true;
+  })) {
+    socket.emit("adriana_rotation_reject", remaining());
+    return;
+  }
+  if (now < (socket.data.adrianaReadyAt ?? 0)) {
+    socket.emit("adriana_rotation_reject", remaining());
+    return;
+  }
+  const window2 = rotationWindow(now);
+  socket.data.adrianaRotationUntil = window2.activeUntil;
+  socket.data.adrianaReadyAt = window2.readyAt;
+  const dto = remaining();
+  io3.to(roomId).emit("adriana_rotation_apply", dto);
+}
+
+// ../shared/victor.ts
+var VICTOR_SPRITE_ID = 5;
+var VICTOR_FUSE_OPTIONS_MS = [1500, 2e3, 3e3, 4e3, 4500];
+function rollVictorFuse(random = Math.random) {
+  const index = Math.floor(random() * VICTOR_FUSE_OPTIONS_MS.length);
+  return VICTOR_FUSE_OPTIONS_MS[index] ?? 3e3;
+}
+function stampVictorFuse(dto, sprite, random = Math.random) {
+  if (sprite === VICTOR_SPRITE_ID) dto.victorFuseMs = rollVictorFuse(random);
+  else delete dto.victorFuseMs;
+}
+
 // ../shared/constants.ts
 var BLASTS = 1;
 var BOMBS = 9;
@@ -37369,6 +37426,7 @@ var STUN_PROJECTILE_SPEED = 0.24;
 var STUN_PROJECTILE_LIFETIME_MS = 1400;
 var SPRITES = 12;
 var STAGES = 3;
+var TILE_SIZE = 16;
 
 // ../shared/virus.ts
 var LABORATORY_STAGE = 1;
@@ -37409,9 +37467,548 @@ function chooseIhmVictim(alive, roll) {
   return alive[Math.floor(normalized * alive.length)];
 }
 
+// ../shared/backtracking.ts
+var VALKENEDY_SPRITE_ID = 0;
+var BACKTRACK_LOOKBACK_MS = 3e3;
+var BACKTRACK_COOLDOWN_MS = 2e4;
+var BACKTRACK_MAX_TILES = 4;
+var BACKTRACK_MAX_DISTANCE_PX = TILE_SIZE * BACKTRACK_MAX_TILES;
+var BACKTRACK_SAMPLE_INTERVAL_MS = 55;
+var BACKTRACK_HISTORY_WINDOW_MS = BACKTRACK_LOOKBACK_MS + 700;
+var BACKTRACK_OFFER_TIMEOUT_MS = 1500;
+function isBacktrackWorldPosition(x, y) {
+  return Number.isFinite(x) && Number.isFinite(y) && x >= 17 && x <= 209 && y >= 9 && y <= 169;
+}
+function backtrackPixelDistance(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+function appendBacktrackPoint(history, point) {
+  if (!Number.isFinite(point.at) || !isBacktrackWorldPosition(point.x, point.y)) {
+    return history.slice();
+  }
+  const last = history[history.length - 1];
+  if (last && point.at <= last.at) return history.slice();
+  if (last && point.at - last.at < BACKTRACK_SAMPLE_INTERVAL_MS) return history.slice();
+  const result = [...history, point];
+  const cutoff = point.at - BACKTRACK_HISTORY_WINDOW_MS;
+  while (result.length > 1 && result[1].at < cutoff) result.shift();
+  return result.slice(-110);
+}
+function chooseBacktrackPosition(history, current, now) {
+  if (!isBacktrackWorldPosition(current.x, current.y) || !Number.isFinite(now)) {
+    return { ok: false, reason: "unavailable" };
+  }
+  const targetAt = now - BACKTRACK_LOOKBACK_MS;
+  let candidate;
+  for (const sample of history) {
+    if (sample.at > targetAt) break;
+    candidate = sample;
+  }
+  if (!candidate || !isBacktrackWorldPosition(candidate.x, candidate.y)) {
+    return { ok: false, reason: "no_history" };
+  }
+  const distance = backtrackPixelDistance(current, candidate);
+  if (distance >= 1 && distance <= BACKTRACK_MAX_DISTANCE_PX) {
+    return { ok: true, point: candidate };
+  }
+  if (distance > BACKTRACK_MAX_DISTANCE_PX) {
+    for (const sample of history) {
+      if (sample.at <= targetAt || sample.at > now) continue;
+      const stepDistance = backtrackPixelDistance(current, sample);
+      if (stepDistance >= 1 && stepDistance <= BACKTRACK_MAX_DISTANCE_PX && isBacktrackWorldPosition(sample.x, sample.y)) {
+        return { ok: true, point: sample };
+      }
+    }
+    return { ok: false, reason: "too_far" };
+  }
+  return { ok: false, reason: "no_history" };
+}
+function backtrackOverlapsBlock(x, y, block) {
+  return x + 15 > block.x && x < block.x + TILE_SIZE && y + 23 > block.y && y + 7 < block.y + TILE_SIZE;
+}
+
+// src/backtracking.ts
+var REASONS = {
+  unavailable: "unavailable",
+  no_history: "no_history",
+  too_far: "too_far",
+  not_safe: "not_safe",
+  cooldown: "cooldown",
+  busy: "busy"
+};
+function reject(socket, reason, remainingMs) {
+  const dto = { reason };
+  if (remainingMs !== void 0) dto.remainingMs = Math.max(0, remainingMs);
+  socket.emit("backtrack_reject", dto);
+}
+function roomIsReady(io3, roomId) {
+  const room = io3.sockets.adapter.rooms.get(roomId);
+  if (!room || !room.size) return false;
+  for (const socketId of room) {
+    const player = io3.sockets.sockets.get(socketId);
+    if (!player || player.data.backtrackRoundReady !== true) return false;
+  }
+  return true;
+}
+function canStartBacktrack(io3, socket, now) {
+  const roomId = socket.data.roomId;
+  return typeof roomId === "string" && !!roomId && socket.connected && socket.rooms.has(roomId) && socket.data.spriteId === VALKENEDY_SPRITE_ID && Number.isInteger(socket.data.index) && socket.data.alive === true && socket.data.backtrackRoundReady === true && roomIsReady(io3, roomId) && (socket.data.stunnedUntil ?? 0) <= now && !(socket.data.backtrackHolding === true && now < (socket.data.backtrackHoldingUntil ?? 0));
+}
+function initializeBacktrackingForSocket(socket, state, now) {
+  socket.data.backtrackHistory = [];
+  socket.data.backtrackPending = null;
+  socket.data.backtrackRoundReady = false;
+  socket.data.backtrackHolding = false;
+  socket.data.backtrackHoldingUntil = 0;
+  socket.data.backtrackEpoch = 0;
+  socket.data.backtrackNextToken = 0;
+  socket.data.backtrackReadyAt = 0;
+  const walls = [];
+  for (const row of state.blocks) {
+    for (const block of row) {
+      if (block?.t === "I") walls.push({ x: block.x, y: block.y });
+    }
+  }
+  socket.data.backtrackWalls = walls;
+  if (socket.data.spriteId === VALKENEDY_SPRITE_ID) {
+    socket.data.backtrackHistory = appendBacktrackPoint([], {
+      at: now,
+      x: socket.data.playerX,
+      y: socket.data.playerY
+    });
+  }
+}
+function clearBacktrackingForSocket(socket) {
+  socket.data.backtrackHistory = [];
+  socket.data.backtrackPending = null;
+  socket.data.backtrackWalls = [];
+  socket.data.backtrackRoundReady = false;
+  socket.data.backtrackHolding = false;
+  socket.data.backtrackHoldingUntil = 0;
+}
+function trackBacktrackingMove(socket, now, x, y) {
+  if (socket.data.spriteId !== VALKENEDY_SPRITE_ID || socket.data.alive !== true) return;
+  const history = socket.data.backtrackHistory ?? [];
+  socket.data.backtrackHistory = appendBacktrackPoint(history, { at: now, x, y });
+}
+function backtrackingMoveEpochAllowed(socket, epoch) {
+  if (socket.data.spriteId !== VALKENEDY_SPRITE_ID) return true;
+  const expected = socket.data.backtrackEpoch ?? 0;
+  return epoch === expected || epoch === void 0 && expected === 0;
+}
+function onBacktrackRequest(io3, socket) {
+  const now = Date.now();
+  if (!canStartBacktrack(io3, socket, now)) return reject(socket, REASONS.unavailable);
+  const earlierOffer = socket.data.backtrackPending ?? null;
+  if (earlierOffer && now - earlierOffer.at <= BACKTRACK_OFFER_TIMEOUT_MS) return reject(socket, REASONS.busy);
+  if (earlierOffer) socket.data.backtrackPending = null;
+  const readyAt = socket.data.backtrackReadyAt ?? 0;
+  if (now < readyAt) return reject(socket, REASONS.cooldown, readyAt - now);
+  const current = { x: socket.data.playerX, y: socket.data.playerY };
+  const history = socket.data.backtrackHistory ?? [];
+  const choice = chooseBacktrackPosition(history, current, now);
+  if (!choice.ok) return reject(socket, choice.reason);
+  const target = choice.point;
+  const staticWalls = socket.data.backtrackWalls ?? [];
+  if (!isBacktrackWorldPosition(target.x, target.y) || staticWalls.some((b) => backtrackOverlapsBlock(target.x, target.y, b))) {
+    return reject(socket, REASONS.not_safe);
+  }
+  const token = (socket.data.backtrackNextToken ?? 0) + 1;
+  socket.data.backtrackNextToken = token;
+  const pending = { token, at: now, roomId: socket.data.roomId, point: target };
+  socket.data.backtrackPending = pending;
+  const offer = { token, x: target.x, y: target.y };
+  socket.emit("backtrack_offer", offer);
+}
+function onBacktrackConfirm(io3, socket, dto) {
+  const now = Date.now();
+  const pending = socket.data.backtrackPending ?? null;
+  socket.data.backtrackPending = null;
+  if (!pending || !dto || !Number.isSafeInteger(dto.token) || dto.token !== pending.token || now < pending.at || now - pending.at > BACKTRACK_OFFER_TIMEOUT_MS || !canStartBacktrack(io3, socket, now) || socket.data.roomId !== pending.roomId) {
+    return reject(socket, REASONS.unavailable);
+  }
+  const readyAt = socket.data.backtrackReadyAt ?? 0;
+  if (now < readyAt) {
+    return reject(socket, REASONS.cooldown, readyAt - now);
+  }
+  const target = pending.point;
+  const current = { x: socket.data.playerX, y: socket.data.playerY };
+  const staticWalls = socket.data.backtrackWalls ?? [];
+  if (!isBacktrackWorldPosition(target.x, target.y) || backtrackPixelDistance(current, target) > BACKTRACK_MAX_DISTANCE_PX || staticWalls.some((b) => backtrackOverlapsBlock(target.x, target.y, b))) {
+    return reject(socket, REASONS.not_safe);
+  }
+  socket.data.playerX = target.x;
+  socket.data.playerY = target.y;
+  socket.data.backtrackEpoch = (socket.data.backtrackEpoch ?? 0) + 1;
+  socket.data.backtrackReadyAt = now + BACKTRACK_COOLDOWN_MS;
+  socket.data.backtrackHistory = [{ at: now, x: target.x, y: target.y }];
+  const response = {
+    roomId: pending.roomId,
+    p: socket.data.index,
+    x: target.x,
+    y: target.y,
+    epoch: socket.data.backtrackEpoch,
+    cooldownMs: BACKTRACK_COOLDOWN_MS
+  };
+  io3.to(pending.roomId).emit("backtrack_apply", response);
+}
+function onBacktrackCancel(socket, dto) {
+  const pending = socket.data.backtrackPending ?? null;
+  if (!pending || dto?.token !== pending.token) return;
+  socket.data.backtrackPending = null;
+  reject(socket, REASONS.not_safe);
+}
+
+// ../shared/flex.ts
+var FLEX_SPRITE_ID = 7;
+var FLEX_EDIT_COOLDOWN_MS = 15e3;
+function flexFrontCell(x, y, side) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !["U", "D", "L", "R"].includes(side)) return null;
+  const row = Math.floor(y / TILE_SIZE);
+  const column = Math.floor((x - 1) / TILE_SIZE - 0.5);
+  const nextRow = row + (side === "U" ? -1 : side === "D" ? 1 : 0);
+  const nextColumn = column + (side === "L" ? -1 : side === "R" ? 1 : 0);
+  if (nextRow < 0 || nextRow > 10 || nextColumn < 0 || nextColumn > 12) return null;
+  return { row: nextRow, column: nextColumn };
+}
+function flexEditForCell(cell) {
+  if (cell === "D") return "remove";
+  if (cell === null) return "place";
+  return null;
+}
+function flexTargetOverlapsPlayer(row, column, x, y) {
+  const blockX = (column + 1) * TILE_SIZE, blockY = (row + 1) * TILE_SIZE;
+  return x + 15 > blockX && x < blockX + TILE_SIZE && y + 23 > blockY && y + 7 < blockY + TILE_SIZE;
+}
+function flexBlockDTO(row, column, revision) {
+  return {
+    t: "D",
+    x: (column + 1) * TILE_SIZE,
+    y: (row + 1) * TILE_SIZE,
+    flexVersion: revision
+  };
+}
+
+// src/flex.ts
+var boards = /* @__PURE__ */ new Map();
+function validAxes(board, row, column) {
+  return Number.isInteger(row) && Number.isInteger(column) && row >= 0 && row < board.cells.length && column >= 0 && column < board.cells[row].length;
+}
+function initializeFlexBoard(roomId, state) {
+  boards.set(roomId, {
+    cells: state.blocks.map((row) => row.map((block) => block ? { ...block } : null)),
+    revision: state.blocks.map((row) => row.map(() => 0)),
+    cacheSequence: 0,
+    bombs: /* @__PURE__ */ new Map()
+  });
+}
+function fieldTerrain(roomId) {
+  return boards.get(roomId)?.cells;
+}
+function destroyFieldTerrain(roomId, a) {
+  const board = boards.get(roomId);
+  const [r, c] = a;
+  if (!board || !validAxes(board, r, c)) return null;
+  const cell = board.cells[r][c];
+  if (cell?.t !== "D") return null;
+  board.cells[r][c] = cell.b ? { t: "B", b: cell.b, mutation: cell.mutation } : null;
+  return board.revision[r][c];
+}
+function clearFlexBoard(roomId) {
+  boards.delete(roomId);
+}
+function clearFlexBombTracking(roomId) {
+  boards.get(roomId)?.bombs.clear();
+}
+function onFlexBlockDestroyed(socket, dto) {
+  const roomId = socket.data.roomId;
+  const board = boards.get(roomId);
+  if (!board || !socket.rooms.has(roomId) || socket.data.backtrackRoundReady !== true) return;
+  const a = dto?.a;
+  if (!Array.isArray(a) || a.length !== 2 || !validAxes(board, a[0], a[1]) || !Number.isInteger(dto.revision)) return;
+  const [row, column] = a;
+  if (board.revision[row][column] !== dto.revision) return;
+  const current = board.cells[row][column];
+  if (current?.t !== "D") return;
+  board.cells[row][column] = current.b ? { t: "B", b: current.b, mutation: current.mutation } : null;
+}
+function onFlexBonusPicked(socket, a) {
+  const roomId = socket.data.roomId;
+  const board = boards.get(roomId);
+  if (!board || !socket.connected || !socket.rooms.has(roomId) || socket.data.alive !== true || socket.data.backtrackRoundReady !== true || !Number.isInteger(socket.data.index) || !Array.isArray(a) || a.length !== 2 || !validAxes(board, a[0], a[1])) return null;
+  const [row, column] = a;
+  if (!flexTargetOverlapsPlayer(row, column, socket.data.playerX, socket.data.playerY))
+    return null;
+  const current = board.cells[row][column];
+  if (current?.t !== "B") return null;
+  board.cells[row][column] = null;
+  return { bonus: current, sequence: ++board.cacheSequence };
+}
+function onFlexBombPlaced(socket, id, a, fuseMs = 3e3) {
+  const board = boards.get(socket.data.roomId);
+  if (!board || !socket.rooms.has(socket.data.roomId) || !socket.data.alive || typeof id !== "string" || !id || !Array.isArray(a) || a.length !== 2 || !validAxes(board, a[0], a[1])) return;
+  board.bombs.set(id, { row: a[0], column: a[1], until: Date.now() + Math.max(4e3, fuseMs + 1e3) });
+}
+function reject2(socket, reason, remainingMs) {
+  const dto = { reason };
+  if (remainingMs !== void 0) dto.remainingMs = Math.max(0, remainingMs);
+  socket.emit("flex_edit_reject", dto);
+}
+function onFlexEdit(io3, socket, dto) {
+  const roomId = socket.data.roomId, now = Date.now();
+  const room = io3.sockets.adapter.rooms.get(roomId);
+  const board = boards.get(roomId);
+  if (!board || !room || !room.has(socket.id) || !socket.connected || !socket.rooms.has(roomId) || socket.data.spriteId !== FLEX_SPRITE_ID || socket.data.alive !== true || socket.data.backtrackRoundReady !== true || (socket.data.stunnedUntil ?? 0) > now || !Number.isInteger(socket.data.index) || Array.from(room).some((id) => io3.sockets.sockets.get(id)?.data.backtrackRoundReady !== true)) {
+    return reject2(socket, "unavailable");
+  }
+  const readyAt = socket.data.flexSkillReadyAt ?? 0;
+  if (now < readyAt) return reject2(socket, "cooldown", readyAt - now);
+  const side = socket.data.flexFacing;
+  const target = flexFrontCell(socket.data.playerX, socket.data.playerY, side ?? "D");
+  if (!target || !validAxes(board, target.row, target.column)) return reject2(socket, "blocked");
+  const { row, column } = target;
+  const current = board.cells[row][column];
+  const mode = flexEditForCell(current?.t ?? null);
+  if (!mode || !dto || dto.expected !== "place" && dto.expected !== "remove" || dto.expected !== mode)
+    return reject2(socket, "blocked");
+  if (mode === "place") {
+    for (const id of room) {
+      const player = io3.sockets.sockets.get(id);
+      if (!player || player.data.alive !== true) continue;
+      if (flexTargetOverlapsPlayer(row, column, player.data.playerX, player.data.playerY)) {
+        return reject2(socket, "occupied");
+      }
+    }
+    for (const [id, bomb] of board.bombs) {
+      if (bomb.until <= now) {
+        board.bombs.delete(id);
+        continue;
+      }
+      if (bomb.row === row && bomb.column === column) return reject2(socket, "occupied");
+    }
+  }
+  const revision = ++board.revision[row][column];
+  if (mode === "remove") board.cells[row][column] = current?.t === "D" && current.b ? { t: "B", b: current.b, mutation: current.mutation } : null;
+  else board.cells[row][column] = flexBlockDTO(row, column, revision);
+  socket.data.flexSkillReadyAt = now + FLEX_EDIT_COOLDOWN_MS;
+  const applied = {
+    roomId,
+    p: socket.data.index,
+    a: [row, column],
+    mode,
+    revision,
+    cooldownMs: FLEX_EDIT_COOLDOWN_MS
+  };
+  io3.to(roomId).emit("flex_edit_apply", applied);
+}
+
+// ../shared/field.ts
+var FIELD_STAGE = 0;
+var FIELD_FIRST_WARNING_MS = 1e4;
+var FIELD_WARNING_MS = 1500;
+var FIELD_STEP_MS = 100;
+var FIELD_STUN_MS = 2e3;
+var FIELD_OVERTIME_MS = 6e4;
+function fieldPhase(elapsed) {
+  return elapsed >= 12e4 ? 3 : elapsed >= 9e4 ? 2 : elapsed >= 6e4 ? 1 : 0;
+}
+function fieldInterval(elapsed, random = Math.random) {
+  const phase = fieldPhase(elapsed);
+  return phase === 3 ? 3e3 : phase === 2 ? 5e3 : phase === 1 ? 7e3 : 7e3 + Math.floor(random() * 5001);
+}
+function fieldDelta(side) {
+  return side === "R" ? [0, 1] : side === "L" ? [0, -1] : side === "D" ? [1, 0] : [-1, 0];
+}
+function sameFieldCell(a, b) {
+  return a[0] === b[0] && a[1] === b[1];
+}
+function fieldPlayerCell(x, y) {
+  return [Math.floor(y / TILE_SIZE), Math.floor((x - 1) / TILE_SIZE - 0.5)];
+}
+function fieldCell(grid, a) {
+  return grid[a[0]]?.[a[1]];
+}
+var protectedSpawn = /* @__PURE__ */ new Set(["0,0", "0,1", "1,0", "0,11", "0,12", "1,12", "9,0", "10,0", "10,1", "9,12", "10,11", "10,12"]);
+function pick(items, random) {
+  return items[Math.floor(random() * items.length)];
+}
+function rainPlan(grid, elapsed, random = Math.random) {
+  const candidates = [];
+  grid.forEach((row, r) => row.forEach((cell, c) => {
+    if (cell?.t === "I" || elapsed < 3e4 && protectedSpawn.has(r + "," + c)) return;
+    candidates.push([r, c]);
+  }));
+  const count = Math.min(candidates.length, 1 + Math.floor(random() * 3));
+  const cells = [];
+  for (let i = 0; i < count; i++) {
+    const a = pick(candidates, random);
+    if (!a) break;
+    candidates.splice(candidates.indexOf(a), 1);
+    cells.push(a);
+  }
+  return { kind: "rain", cells };
+}
+function rollPath(grid, start, side) {
+  const [dr, dc] = fieldDelta(side);
+  let [r, c] = start;
+  const cells = [];
+  while (true) {
+    const cell = fieldCell(grid, [r, c]);
+    if (cell === void 0 || cell?.t === "I") break;
+    cells.push([r, c]);
+    if (cell?.t === "D") break;
+    r += dr;
+    c += dc;
+  }
+  return cells;
+}
+function rollingPlan(grid, random = Math.random) {
+  const plans = [];
+  const rows = grid.length, cols = grid[0]?.length ?? 0;
+  if (!rows || !cols) return null;
+  const add = (a, side) => {
+    const cells = rollPath(grid, a, side);
+    if (cells.length >= 2) plans.push({ kind: "roll", cells, side });
+  };
+  for (let r = 0; r < rows; r++) {
+    add([r, 0], "R");
+    add([r, cols - 1], "L");
+  }
+  for (let c = 0; c < cols; c++) {
+    add([0, c], "D");
+    add([rows - 1, c], "U");
+  }
+  return pick(plans, random) ?? null;
+}
+
+// src/field.ts
+var rounds = /* @__PURE__ */ new Map();
+function stopFieldRound(roomId) {
+  const round = rounds.get(roomId);
+  if (round) for (const timer of round.timers) clearTimeout(timer);
+  rounds.delete(roomId);
+}
+function initializeFieldRound(roomId, stage, playerIds) {
+  stopFieldRound(roomId);
+  if (stage !== FIELD_STAGE || !playerIds.length) return;
+  rounds.set(roomId, { playerIds: [...playerIds], startedAt: null, timers: /* @__PURE__ */ new Set(), sequence: 0, phase: 0, nextKind: "rain" });
+}
+function later(roomId, round, ms, fn) {
+  const timer = setTimeout(() => {
+    round.timers.delete(timer);
+    if (rounds.get(roomId) === round) fn();
+  }, Math.max(0, ms));
+  round.timers.add(timer);
+}
+function players(io3, roomId, round) {
+  return round.playerIds.map((id) => io3.sockets.sockets.get(id)).filter((p) => !!p && p.connected && p.rooms.has(roomId) && p.data.roomId === roomId);
+}
+function startFieldWhenReady(io3, roomId) {
+  const round = rounds.get(roomId);
+  if (!round || round.startedAt !== null) return;
+  const peers = players(io3, roomId, round);
+  if (peers.length !== round.playerIds.length || peers.some((p) => p.data.backtrackRoundReady !== true)) return;
+  round.startedAt = Date.now();
+  later(roomId, round, FIELD_FIRST_WARNING_MS, () => wave(io3, roomId, round));
+  for (const ms of [FIELD_OVERTIME_MS, 9e4, 12e4]) {
+    later(roomId, round, ms, () => announcePhase(io3, roomId, round));
+  }
+}
+function announcePhase(io3, roomId, round) {
+  const phase = fieldPhase(Date.now() - (round.startedAt ?? Date.now()));
+  if (phase <= round.phase) return;
+  round.phase = phase;
+  io3.to(roomId).emit("field_overtime", { roomId, level: phase });
+}
+function impact(io3, roomId, round, id, step, plan, cells, alreadyStunned, done) {
+  const destroyed = [];
+  const grid = fieldTerrain(roomId);
+  if (!grid) return;
+  const valid = cells.filter((a) => fieldCell(grid, a) !== void 0 && fieldCell(grid, a)?.t !== "I");
+  for (const a of valid) {
+    const revision = destroyFieldTerrain(roomId, a);
+    if (revision !== null) destroyed.push({ a, revision });
+  }
+  const victims = players(io3, roomId, round).filter((p) => p.data.alive === true && valid.some((a) => sameFieldCell(a, fieldPlayerCell(p.data.playerX, p.data.playerY))));
+  const killed = [], stunned = [];
+  for (const p of victims) {
+    if (plan.kind === "rain") {
+      p.data.alive = false;
+      clearBacktrackingForSocket(p);
+      killed.push(p);
+    } else if (!alreadyStunned.has(p.data.index)) {
+      alreadyStunned.add(p.data.index);
+      p.data.stunnedUntil = Math.max(p.data.stunnedUntil ?? 0, Date.now() + FIELD_STUN_MS);
+      p.data.backtrackPending = null;
+      stunned.push(p.data.index);
+    }
+  }
+  const dto = {
+    roomId,
+    id,
+    step,
+    kind: plan.kind,
+    cells: valid,
+    side: plan.side,
+    destroyed,
+    killed: killed.map((p) => p.data.index),
+    stunned,
+    done
+  };
+  io3.to(roomId).emit("field_impact", dto);
+  for (const p of killed) {
+    if (registerDefeat(io3, p)) io3.to(roomId).emit("kl", { p: p.data.index });
+  }
+}
+function wave(io3, roomId, round) {
+  const grid = fieldTerrain(roomId);
+  if (!grid || !players(io3, roomId, round).some((p) => p.data.alive === true)) {
+    stopFieldRound(roomId);
+    return;
+  }
+  const start = Date.now(), elapsed = start - (round.startedAt ?? start);
+  announcePhase(io3, roomId, round);
+  const plan = round.nextKind === "rain" ? rainPlan(grid, elapsed) : rollingPlan(grid) ?? rainPlan(grid, elapsed);
+  round.nextKind = round.nextKind === "rain" ? "roll" : "rain";
+  const id = ++round.sequence;
+  const again = () => {
+    if (rounds.get(roomId) === round)
+      later(roomId, round, Math.max(0, start + fieldInterval(Date.now() - (round.startedAt ?? start)) - Date.now()), () => wave(io3, roomId, round));
+  };
+  if (!plan.cells.length) {
+    again();
+    return;
+  }
+  const warning = { ...plan, roomId, id, warningMs: FIELD_WARNING_MS };
+  io3.to(roomId).emit("field_warning", warning);
+  const stunned = /* @__PURE__ */ new Set();
+  if (plan.kind === "rain") {
+    later(roomId, round, FIELD_WARNING_MS, () => {
+      impact(io3, roomId, round, id, 0, plan, plan.cells, stunned, true);
+      again();
+    });
+    return;
+  }
+  const advance = (step) => {
+    const a = plan.cells[step], current = fieldTerrain(roomId);
+    if (!current) {
+      stopFieldRound(roomId);
+      return;
+    }
+    const cell = fieldCell(current, a);
+    const blocked = cell === void 0 || cell?.t === "I";
+    const done = blocked || cell?.t === "D" || step === plan.cells.length - 1;
+    impact(io3, roomId, round, id, step, plan, blocked ? [] : [a], stunned, done);
+    if (rounds.get(roomId) !== round) return;
+    if (done) again();
+    else later(roomId, round, FIELD_STEP_MS, () => advance(step + 1));
+  };
+  later(roomId, round, FIELD_WARNING_MS, () => advance(0));
+}
+
 // src/ranking.ts
 var ROUND_FINISH_GRACE_MS = 400;
-var rounds = /* @__PURE__ */ new Map();
+var rounds2 = /* @__PURE__ */ new Map();
 function finishRound(io3, roomId, result) {
   io3.to(roomId).emit("round_result", result);
   cancelRankingRound(roomId);
@@ -37431,7 +38028,7 @@ function beginRankingRound(roomId, playerIds, state) {
       });
     }));
   }
-  rounds.set(roomId, {
+  rounds2.set(roomId, {
     alive: uniquePlayers,
     playerCount: uniquePlayers.size,
     scoreEnabled: uniquePlayers.size >= 2,
@@ -37439,7 +38036,7 @@ function beginRankingRound(roomId, playerIds, state) {
   });
 }
 function claimIhmPickup(roomId, collectorId, axes, playerX, playerY, roll) {
-  const round = rounds.get(roomId);
+  const round = rounds2.get(roomId);
   if (!round?.alive.has(collectorId)) return null;
   if (!Array.isArray(axes) || axes.length !== 2 || !axes.every(Number.isInteger)) return null;
   if (!Number.isFinite(playerX) || !Number.isFinite(playerY)) return null;
@@ -37453,13 +38050,14 @@ function claimIhmPickup(roomId, collectorId, axes, playerX, playerY, roll) {
   return target;
 }
 function cancelRankingRound(roomId) {
-  const round = rounds.get(roomId);
+  stopFieldRound(roomId);
+  const round = rounds2.get(roomId);
   if (round?.finishTimer) clearTimeout(round.finishTimer);
-  rounds.delete(roomId);
+  rounds2.delete(roomId);
 }
 function registerDefeat(io3, socket) {
   const roomId = socket.data.roomId;
-  const round = rounds.get(roomId);
+  const round = rounds2.get(roomId);
   if (!round || !round.alive.delete(socket.id)) return false;
   if (round.alive.size === 0) {
     const outcome = round.playerCount === 1 ? "solo" : round.scoreEnabled ? "draw" : "abandoned";
@@ -37474,7 +38072,7 @@ function registerDefeat(io3, socket) {
   }
   if (round.alive.size > 1 || round.finishTimer) return true;
   round.finishTimer = setTimeout(() => {
-    if (rounds.get(roomId) !== round) return;
+    if (rounds2.get(roomId) !== round) return;
     if (!round.scoreEnabled || round.alive.size !== 1) {
       finishRound(io3, roomId, { roomId, outcome: "abandoned" });
       return;
@@ -37513,7 +38111,7 @@ function registerDefeat(io3, socket) {
 }
 function registerDeparture(io3, socket) {
   const roomId = socket.data.roomId;
-  const round = rounds.get(roomId);
+  const round = rounds2.get(roomId);
   if (!round || !round.alive.delete(socket.id)) return false;
   round.scoreEnabled = false;
   if (round.finishTimer) {
@@ -37527,6 +38125,95 @@ function registerDeparture(io3, socket) {
   return true;
 }
 
+// ../shared/adrianoCache.ts
+function cachePositivePickup(bonus, stage, mutation) {
+  if (!Number.isInteger(bonus) || bonus === void 0 || bonus < 1 || bonus > 8) return null;
+  const mode = stage === LABORATORY_STAGE ? mutation ?? "normal" : "normal";
+  if (mode === "virus") return null;
+  if (bonus === 6 && mode !== "buff") return null;
+  if (bonus === 8 && mode !== "buff") return null;
+  return { b: bonus, mutation: mode };
+}
+
+// ../shared/rian.ts
+var RIAN_SPRITE_ID = 1;
+var RIAN_GC_COOLDOWN_MS = 25e3;
+function canGarbageCollect(hasActiveBombs) {
+  return hasActiveBombs;
+}
+function isFreshGarbageEpoch(requested, current) {
+  return requested === void 0 && current === 0 || Number.isSafeInteger(requested) && requested === current;
+}
+
+// src/rian.ts
+var rounds3 = /* @__PURE__ */ new Map();
+function initializeRianRound(roomId) {
+  rounds3.set(roomId, { epoch: 0, bombs: /* @__PURE__ */ new Map() });
+}
+function clearRianRound(roomId) {
+  rounds3.delete(roomId);
+}
+function registerRianBomb(socket, dto) {
+  const roomId = socket.data.roomId;
+  const round = rounds3.get(roomId);
+  if (!round || !socket.connected || !socket.rooms.has(roomId) || socket.data.alive !== true || socket.data.backtrackRoundReady !== true || typeof dto?.i !== "string" || !dto.i || dto.i.length > 64 || !isFreshGarbageEpoch(dto.gcEpoch, round.epoch) || round.bombs.has(dto.i)) {
+    if (typeof dto?.i === "string" && dto.i) socket.emit("rian_bomb_reject", { id: dto.i });
+    return false;
+  }
+  round.bombs.set(dto.i, { ownerSocketId: socket.id });
+  return true;
+}
+function onRianBombResolved(socket, id) {
+  const roomId = socket.data.roomId;
+  const round = rounds3.get(roomId);
+  if (!round || !socket.rooms.has(roomId) || typeof id !== "string") return;
+  const bomb = round.bombs.get(id);
+  if (bomb?.ownerSocketId === socket.id) round.bombs.delete(id);
+}
+function reject3(socket, reason, remainingMs) {
+  const dto = { reason };
+  if (remainingMs !== void 0) dto.remainingMs = Math.max(0, remainingMs);
+  socket.emit("rian_gc_reject", dto);
+}
+function onRianGarbageCollect(io3, socket) {
+  const now = Date.now(), roomId = socket.data.roomId;
+  const room = io3.sockets.adapter.rooms.get(roomId);
+  const round = rounds3.get(roomId);
+  if (!room || !round || !room.has(socket.id) || !socket.connected || !socket.rooms.has(roomId) || socket.data.spriteId !== RIAN_SPRITE_ID || socket.data.alive !== true || socket.data.backtrackRoundReady !== true || !Number.isInteger(socket.data.index) || (socket.data.stunnedUntil ?? 0) > now || Array.from(room).some((id) => {
+    const peer = io3.sockets.sockets.get(id);
+    return !peer || peer.data.backtrackRoundReady !== true;
+  })) {
+    reject3(socket, "unavailable");
+    return;
+  }
+  const readyAt = socket.data.rianGcReadyAt ?? 0;
+  if (now < readyAt) {
+    reject3(socket, "cooldown", readyAt - now);
+    return;
+  }
+  if (!canGarbageCollect(round.bombs.size > 0)) {
+    reject3(socket, "empty");
+    return;
+  }
+  const removedIds = [...round.bombs.keys()];
+  round.bombs.clear();
+  round.epoch++;
+  clearFlexBombTracking(roomId);
+  for (const id of room) {
+    const peer = io3.sockets.sockets.get(id);
+    peer?.data.pendingKickImpacts?.clear();
+  }
+  socket.data.rianGcReadyAt = now + RIAN_GC_COOLDOWN_MS;
+  const dto = {
+    roomId,
+    p: socket.data.index,
+    epoch: round.epoch,
+    cooldownMs: RIAN_GC_COOLDOWN_MS,
+    bombIds: removedIds
+  };
+  io3.to(roomId).emit("rian_gc_apply", dto);
+}
+
 // src/game.ts
 function isStunned(socket) {
   return socket.data.stunnedUntil > Date.now();
@@ -37535,13 +38222,25 @@ function onMove(io3, socket, dto) {
   if (!dto || isStunned(socket)) return;
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return;
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return;
+  if (!backtrackingMoveEpochAllowed(socket, dto.q) || socket.data.backtrackPending) return;
+  trackBacktrackingMove(socket, Date.now(), dto.x, dto.y);
   socket.data.playerX = dto.x;
   socket.data.playerY = dto.y;
+  if (dto.s === "U" || dto.s === "D" || dto.s === "L" || dto.s === "R") socket.data.flexFacing = dto.s;
   dto.p = socket.data.index;
   io3.to(socket.data.roomId).emit("mv", dto);
 }
 function onPlaceBomb(io3, socket, dto) {
-  if (isStunned(socket)) return;
+  if (isStunned(socket)) {
+    if ((socket.data.spriteId === ADRIANA_SPRITE_ID || socket.data.spriteId === VICTOR_SPRITE_ID) && typeof dto?.i === "string")
+      socket.emit("rian_bomb_reject", { id: dto.i });
+    return;
+  }
+  if (!dto || !Array.isArray(dto.a)) return;
+  if (!registerRianBomb(socket, dto)) return;
+  stampAdrianaBomb(socket, dto);
+  stampVictorFuse(dto, socket.data.spriteId);
+  onFlexBombPlaced(socket, dto.i, dto.a, dto.victorFuseMs);
   dto.p = socket.data.index;
   io3.to(socket.data.roomId).emit("pb", dto);
 }
@@ -37578,16 +38277,40 @@ function onKickImpact(io3, socket, dto) {
 }
 function onHoldBomb(io3, socket, dto) {
   if (isStunned(socket)) return;
+  socket.data.backtrackHolding = true;
+  socket.data.backtrackHoldingUntil = Date.now() + 4e3;
   dto.p = socket.data.index;
   io3.to(socket.data.roomId).emit("hb", dto);
 }
 function onFlingBomb(io3, socket, dto) {
   if (isStunned(socket)) return;
+  socket.data.backtrackHolding = false;
+  socket.data.backtrackHoldingUntil = 0;
   dto.p = socket.data.index;
   io3.to(socket.data.roomId).emit("fb", dto);
 }
 function onNullifyBlock(io3, socket, dto) {
-  io3.to(socket.data.roomId).emit("nb", dto);
+  if (!dto || !Array.isArray(dto.a) || dto.a.length !== 2) return;
+  const picked = onFlexBonusPicked(socket, dto.a);
+  if (!picked) return;
+  const roomId = socket.data.roomId;
+  io3.to(roomId).emit("nb", dto);
+  const stage = socket.data.gameStage;
+  if (typeof stage !== "number") return;
+  const positive = cachePositivePickup(
+    picked.bonus.b,
+    stage,
+    picked.bonus.mutation
+  );
+  if (!positive) return;
+  const share = {
+    roomId,
+    collector: socket.data.index,
+    sequence: picked.sequence,
+    b: positive.b,
+    mutation: positive.mutation
+  };
+  io3.to(roomId).emit("adriano_cache_share", share);
 }
 function onIhmPickup(io3, socket, dto, random = Math.random) {
   const roomId = socket.data.roomId;
@@ -37608,6 +38331,7 @@ function onIhmPickup(io3, socket, dto, random = Math.random) {
   if (!target || !target.connected || !target.rooms.has(roomId) || target.data.roomId !== roomId || target.data.alive !== true) return;
   if (!registerDefeat(io3, target)) return;
   target.data.alive = false;
+  clearBacktrackingForSocket(target);
   const result = { p: target.data.index };
   io3.to(roomId).emit("ihm_result", result);
   io3.to(roomId).emit("kl", { p: result.p });
@@ -37626,17 +38350,29 @@ function onFrankLifeUsed(io3, socket) {
 function onKill(io3, socket, dto) {
   if (!registerDefeat(io3, socket)) return;
   socket.data.alive = false;
+  clearBacktrackingForSocket(socket);
   dto.p = socket.data.index;
   io3.to(socket.data.roomId).emit("kl", { p: dto.p });
+}
+
+// ../shared/mapSelection.ts
+function validMapChoice(value) {
+  return value === null || typeof value === "number" && Number.isInteger(value) && value >= 0 && value < STAGES;
+}
+function resolveMapChoice(choice, random = Math.random) {
+  return choice === null ? Math.floor(random() * STAGES) : choice;
+}
+function lobbyHost(players2) {
+  return players2[0]?.socketId ?? null;
 }
 
 // src/factory.ts
 var CAFETERIA_STAGE = 2;
 var SLOW_FLOOR_COUNT = 12;
-function startGameFactory(io3, roomId) {
+function startGameFactory(io3, roomId, mapChoice = null) {
   const room = io3.sockets.adapter.rooms.get(roomId);
   if (!room) return null;
-  const players = [];
+  const players2 = [];
   const playerIds = [];
   for (const socketId of room) {
     const p = io3.sockets.sockets.get(socketId);
@@ -37644,7 +38380,7 @@ function startGameFactory(io3, roomId) {
     playerIds.push(socketId);
     const selected = p.data.selectedSprite;
     const sprite = typeof selected === "number" && Number.isInteger(selected) && selected >= 0 && selected < SPRITES ? selected : Math.floor(Math.random() * SPRITES);
-    const size = players.push({
+    const size = players2.push({
       nick: p.data.nick,
       sprite,
       wins: p.data.wins ?? 0
@@ -37657,23 +38393,40 @@ function startGameFactory(io3, roomId) {
     p.data.alive = true;
     p.data.frankLifeUsed = false;
     p.data.skillReadyAt = 0;
+    p.data.joseliceSkillReadyAt = 0;
+    p.data.flexSkillReadyAt = 0;
+    p.data.rianGcReadyAt = 0;
+    p.data.adrianaRotationUntil = 0;
+    p.data.adrianaReadyAt = 0;
+    p.data.flexFacing = "D";
     p.data.stunnedUntil = 0;
     p.data.pendingKickImpacts = /* @__PURE__ */ new Set();
     p.emit("myself", index);
   }
-  if (!players.length) return null;
-  const state = stateFactory();
+  if (!players2.length) return null;
+  const state = stateFactory(mapChoice);
+  initializeFlexBoard(roomId, state);
+  initializeRianRound(roomId);
+  const historyStartedAt = Date.now();
+  for (const socketId of playerIds) {
+    const player = io3.sockets.sockets.get(socketId);
+    if (player) {
+      player.data.gameStage = state.stage;
+      initializeBacktrackingForSocket(player, state, historyStartedAt);
+    }
+  }
   beginRankingRound(roomId, playerIds, state);
-  return { roomId, players, state };
+  initializeFieldRound(roomId, state.stage, playerIds);
+  return { roomId, players: players2, state };
 }
 function updateLobbyFactory(io3, lobbyId) {
   const lobby = io3.sockets.adapter.rooms.get(lobbyId);
   if (!lobby) return null;
-  const players = [];
+  const players2 = [];
   for (const socketId of lobby) {
     const p = io3.sockets.sockets.get(socketId);
-    if (!p) continue;
-    players.push({
+    if (!p || !p.connected || p.data.lobbyId !== lobbyId) continue;
+    players2.push({
       nick: p.data.nick,
       socketId: p.id,
       wins: p.data.wins ?? 0,
@@ -37681,11 +38434,18 @@ function updateLobbyFactory(io3, lobbyId) {
       ready: p.data.isReady === true
     });
   }
-  if (players.length) {
-    return {
-      lobbyId,
-      players
-    };
+  if (players2.length) {
+    const hostId = lobbyHost(players2);
+    const host = hostId ? io3.sockets.sockets.get(hostId) : void 0;
+    const canChoose = players2.every((p) => p.ready) && players2.every((p) => io3.sockets.sockets.get(p.socketId)?.data.isPairing !== true);
+    if (!canChoose) {
+      for (const p of players2) {
+        const peer = io3.sockets.sockets.get(p.socketId);
+        if (peer) peer.data.mapPreview = null;
+      }
+    }
+    const stage = host?.data.mapPreview;
+    return { lobbyId, players: players2, hostId, mapSelection: canChoose ? { stage: validMapChoice(stage) ? stage : null } : null };
   }
   return null;
 }
@@ -37725,8 +38485,8 @@ function slowFloorsFactory(blocks) {
   }
   return available.slice(0, SLOW_FLOOR_COUNT);
 }
-function stateFactory() {
-  const stage = Math.floor(Math.random() * STAGES);
+function stateFactory(mapChoice = null) {
+  const stage = resolveMapChoice(mapChoice);
   const blocks = bonusFactory(blocksFactory(), stage);
   const blast = Math.floor(Math.random() * BLASTS);
   const bomb = Math.floor(Math.random() * BOMBS);
@@ -37948,6 +38708,16 @@ function setLobbyReady(io3, socket, dto) {
   socket.data.isReady = dto.ready;
   broadcastLobby(io3, socket);
 }
+function previewLobbyMap(io3, socket, dto) {
+  if (!mayConfigureLobby(io3, socket)) return;
+  const snapshot = updateLobbyFactory(io3, socket.data.lobbyId);
+  if (!snapshot || snapshot.hostId !== socket.id) return socket.emit("error", 11 /* HOST_ONLY */);
+  if (!snapshot.mapSelection) return socket.emit("error", 9 /* LOBBY_NOT_READY */);
+  if (!validMapChoice(dto?.stage)) return socket.emit("error", 12 /* INVALID_MAP_SELECTION */);
+  if (snapshot.mapSelection.stage === dto.stage) return;
+  socket.data.mapPreview = dto.stage;
+  broadcastLobby(io3, socket);
+}
 function createLobby(io3, socket) {
   if (socket.data.isPairing) return socket.emit("error", 2 /* ALREADY_PAIRING */);
   const lobbyId = generateId();
@@ -37982,7 +38752,7 @@ async function joinRoom(io3, socket, dto) {
   if (typeof dto?.fillRoom !== "boolean") {
     return socket.emit("error", 4 /* CREATE_ROOM_FAILED */);
   }
-  const players = [];
+  const players2 = [];
   for (const socketId of lobby) {
     const player = io3.sockets.sockets.get(socketId);
     if (!player || player.data.lobbyId !== lobbyId) {
@@ -37994,33 +38764,48 @@ async function joinRoom(io3, socket, dto) {
     if (player.data.isReady !== true) {
       return socket.emit("error", 9 /* LOBBY_NOT_READY */);
     }
-    players.push(player);
+    players2.push(player);
   }
-  if (players.length === 0 || players.length > MAX_PLAYERS) {
+  if (players2.length === 0 || players2.length > MAX_PLAYERS) {
     return socket.emit("error", 4 /* CREATE_ROOM_FAILED */);
   }
-  players.forEach((player) => {
+  const snapshot = updateLobbyFactory(io3, lobbyId);
+  if (snapshot?.hostId !== socket.id) return socket.emit("error", 11 /* HOST_ONLY */);
+  const choice = dto.stage === void 0 ? null : dto.stage;
+  if (!validMapChoice(choice) || dto.fillRoom && choice !== null)
+    return socket.emit("error", 12 /* INVALID_MAP_SELECTION */);
+  players2.forEach((player) => {
     player.data.isPairing = true;
     player.data.isReady = false;
   });
   broadcastLobby(io3, socket);
   io3.to(lobbyId).emit("open_game");
-  if (!dto.fillRoom || players.length === MAX_PLAYERS) {
-    return lobbyToRoom(io3, socket, players);
+  if (!dto.fillRoom || players2.length === MAX_PLAYERS) {
+    return lobbyToRoom(io3, socket, players2, choice);
   }
-  const found = await findRoom(io3, players);
+  const found = await findRoom(io3, players2);
   if (!found) {
-    return joinRoomQueue(io3, socket, players);
+    return joinRoomQueue(io3, socket, players2);
   }
 }
 function onReady(io3, socket) {
-  io3.to(socket.data.roomId).emit("ready");
+  const roomId = socket.data.roomId;
+  if (!roomId || !socket.rooms.has(roomId) || socket.data.backtrackRoundReady) return;
+  socket.data.backtrackRoundReady = true;
+  io3.to(roomId).emit("ready");
+  startFieldWhenReady(io3, roomId);
 }
 function onDisconnect(io3, socket) {
+  const departingRoom = socket.data.roomId;
   clearStunShotsForSocket(socket.id);
+  clearBacktrackingForSocket(socket);
   socket.data.alive = false;
   registerDeparture(io3, socket);
   updateRoomQueue(socket);
+  if (departingRoom && (io3.sockets.adapter.rooms.get(departingRoom)?.size ?? 0) <= 1) {
+    clearFlexBoard(departingRoom);
+    clearRianRound(departingRoom);
+  }
   const dto = updateLobbyFactory(io3, socket.data.lobbyId);
   if (dto) {
     const dis = { socketId: socket.id };
@@ -38036,6 +38821,7 @@ async function enterLobby(io3, socket, lobbyId) {
   socket.data.isPairing = false;
   socket.data.isReady = false;
   socket.data.selectedSprite = null;
+  socket.data.mapPreview = null;
   if (previousLobbyId !== lobbyId) {
     socket.data.wins = 0;
   }
@@ -38051,27 +38837,27 @@ async function enterLobby(io3, socket, lobbyId) {
     if (oldDto) io3.to(previousLobbyId).emit("update_lobby", oldDto);
   }
 }
-async function lobbyToRoom(io3, socket, players) {
+async function lobbyToRoom(io3, socket, players2, choice) {
   const roomId = generateId();
   if (io3.sockets.adapter.rooms.has(roomId)) {
     return socket.emit("error", 4 /* CREATE_ROOM_FAILED */);
   }
-  await enterRoom(roomId, players);
-  return io3.to(roomId).emit("start_game", startGameFactory(io3, roomId));
+  await enterRoom(roomId, players2);
+  return io3.to(roomId).emit("start_game", startGameFactory(io3, roomId, choice));
 }
-async function enterRoom(roomId, players) {
-  for (const p of players) {
+async function enterRoom(roomId, players2) {
+  for (const p of players2) {
     await p.leave(p.data.roomId);
     await p.join(roomId);
     p.data.roomId = roomId;
   }
 }
-async function findRoom(io3, players) {
+async function findRoom(io3, players2) {
   for (let [roomId, size] of rooms) {
-    if (size + players.length <= MAX_PLAYERS) {
+    if (size + players2.length <= MAX_PLAYERS) {
       if (!rooms.delete(roomId)) continue;
-      size += players.length;
-      await enterRoom(roomId, players);
+      size += players2.length;
+      await enterRoom(roomId, players2);
       if (size === MAX_PLAYERS) {
         io3.to(roomId).emit("start_game", startGameFactory(io3, roomId));
       } else {
@@ -38082,13 +38868,13 @@ async function findRoom(io3, players) {
   }
   return false;
 }
-async function joinRoomQueue(io3, socket, players) {
+async function joinRoomQueue(io3, socket, players2) {
   const roomId = generateId();
   if (rooms.has(roomId) || io3.sockets.adapter.rooms.has(roomId)) {
     return socket.emit("error", 4 /* CREATE_ROOM_FAILED */);
   }
-  await enterRoom(roomId, players);
-  return rooms.set(roomId, players.length);
+  await enterRoom(roomId, players2);
+  return rooms.set(roomId, players2.length);
 }
 function updateRoomQueue(socket) {
   let playersOn = rooms.get(socket.data.roomId);
@@ -38099,7 +38885,9 @@ function updateRoomQueue(socket) {
 }
 function exitPairing(io3, socket) {
   const roomId = socket.data.roomId;
+  if (roomId && (io3.sockets.adapter.rooms.get(roomId)?.size ?? 0) <= 1) clearRianRound(roomId);
   clearStunShotsForSocket(socket.id);
+  clearBacktrackingForSocket(socket);
   socket.data.alive = false;
   registerDeparture(io3, socket);
   updateRoomQueue(socket);
@@ -38113,6 +38901,38 @@ function exitPairing(io3, socket) {
 }
 function sendToLobby(io3, socket, event, dto) {
   io3.to(socket.data.lobbyId).emit(event, dto);
+}
+
+// ../shared/joselice.ts
+var JOSELICE_SPRITE_ID = 6;
+var JOSELICE_CLEANSE_COOLDOWN_MS = 15e3;
+
+// src/joselice.ts
+function onJoseliceCleanse(io3, socket) {
+  const roomId = socket.data.roomId;
+  const now = Date.now();
+  if (!roomId || !socket.connected || !socket.rooms.has(roomId) || socket.data.spriteId !== JOSELICE_SPRITE_ID || socket.data.alive !== true || socket.data.backtrackRoundReady !== true || !Number.isInteger(socket.data.index)) {
+    const rejected = { reason: "unavailable" };
+    socket.emit("joselice_cleanse_reject", rejected);
+    return;
+  }
+  const readyAt = socket.data.joseliceSkillReadyAt ?? 0;
+  if (now < readyAt) {
+    const rejected = {
+      reason: "cooldown",
+      remainingMs: readyAt - now
+    };
+    socket.emit("joselice_cleanse_reject", rejected);
+    return;
+  }
+  socket.data.stunnedUntil = 0;
+  socket.data.joseliceSkillReadyAt = now + JOSELICE_CLEANSE_COOLDOWN_MS;
+  const dto = {
+    roomId,
+    p: socket.data.index,
+    cooldownMs: JOSELICE_CLEANSE_COOLDOWN_MS
+  };
+  io3.to(roomId).emit("joselice_cleanse_apply", dto);
 }
 
 // src/ioListener.ts
@@ -38130,6 +38950,7 @@ function ioListener(io3) {
     socket.on("create_lobby", () => createLobby(io3, socket));
     socket.on("change_lobby", (lobbyId) => changeLobby(io3, socket, lobbyId));
     socket.on("join_room", (dto) => joinRoom(io3, socket, dto));
+    socket.on("lobby_map_preview", (dto) => previewLobbyMap(io3, socket, dto));
     socket.on("select_character", (dto) => selectCharacter(io3, socket, dto));
     socket.on("lobby_ready", (dto) => setLobbyReady(io3, socket, dto));
     socket.on("ready", () => onReady(io3, socket));
@@ -38150,6 +38971,15 @@ function ioListener(io3) {
     socket.on("ihm_pickup", (dto) => onIhmPickup(io3, socket, dto));
     socket.on("stun_fire", (dto) => onStunFire(io3, socket, dto));
     socket.on("stun_hit", (dto) => onStunHit(io3, socket, dto));
+    socket.on("backtrack_request", () => onBacktrackRequest(io3, socket));
+    socket.on("backtrack_confirm", (dto) => onBacktrackConfirm(io3, socket, dto));
+    socket.on("backtrack_cancel", (dto) => onBacktrackCancel(socket, dto));
+    socket.on("joselice_cleanse_request", () => onJoseliceCleanse(io3, socket));
+    socket.on("flex_edit_request", (dto) => onFlexEdit(io3, socket, dto));
+    socket.on("flex_terrain_destroyed", (dto) => onFlexBlockDestroyed(socket, dto));
+    socket.on("adriana_rotation_request", () => onAdrianaRotation(io3, socket));
+    socket.on("rian_gc_request", () => onRianGarbageCollect(io3, socket));
+    socket.on("rian_bomb_resolved", (id) => onRianBombResolved(socket, id));
   });
 }
 

@@ -59,7 +59,7 @@ export function onFlexBlockDestroyed(socket:Socket,dto:FlexTerrainDestroyedDTO):
   if (current?.t!=='D') return
   board.cells[row][column]=current.b?{t:'B',b:current.b,mutation:current.mutation}:null
 }
-export function onFlexBonusPicked(socket:Socket,a:unknown):{bonus:RevealedBonus;sequence:number}|null {
+export function onFlexBonusPicked(socket:Socket,a:unknown,revision?:number):{bonus:RevealedBonus;sequence:number;revision:number}|null {
   const roomId=socket.data.roomId
   const board=boards.get(roomId)
   if(!board||!socket.connected||!socket.rooms.has(roomId)||
@@ -67,12 +67,13 @@ export function onFlexBonusPicked(socket:Socket,a:unknown):{bonus:RevealedBonus;
      !Number.isInteger(socket.data.index)||!Array.isArray(a)||a.length!==2||
      !validAxes(board,a[0],a[1])) return null
   const [row,column]=a
+  if(revision!==undefined&&(!Number.isSafeInteger(revision)||board.revision[row][column]!==revision))return null
   if(!flexTargetOverlapsPlayer(row,column,socket.data.playerX,socket.data.playerY))
     return null
   const current=board.cells[row][column]
   if(current?.t!=='B')return null
   board.cells[row][column]=null
-  return {bonus:current,sequence:++board.cacheSequence}
+  return {bonus:current,sequence:++board.cacheSequence,revision:board.revision[row][column]}
 }
 
 export function onFlexBombPlaced(socket:Socket,id:unknown,a:unknown,fuseMs=3000):void {

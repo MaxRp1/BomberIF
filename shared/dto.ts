@@ -207,6 +207,19 @@ export interface MoveDTO {
 
 export interface NullifyBlockDTO {
   a : [number, number] // block axes
+  revision?: number // revisão do bloco que originou o item
+}
+
+// Confirmação de coleta emitida apenas pelo servidor. A identidade,
+// a revisão e o tipo do item vêm da grade e do socket do coletor.
+export interface BonusCollectedDTO {
+  roomId: string
+  a: [number,number]
+  p: number
+  sequence: number
+  revision: number
+  b: NonNullable<BlockDTO['b']>
+  mutation?: BlockDTO['mutation']
 }
 
 export interface RianGcApplyDTO {

@@ -231,6 +231,7 @@ export interface RianGcApplyDTO {
 }
 export interface RianGcRejectDTO {
   reason: 'unavailable'|'cooldown'|'empty'
+  detail?: 'stunned'|'not-ready'
   remainingMs?: number
 }
 export interface RianBombRejectDTO {
@@ -272,6 +273,7 @@ export interface AdrianaRotationDTO {
   p: number
   activeMs: number
   readyInMs: number
+  reason?: 'unavailable'|'cooldown'|'stunned'|'not-ready'
 }
 
 export interface PlaceBombDTO {

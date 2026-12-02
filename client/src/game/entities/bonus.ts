@@ -350,3 +350,24 @@ export function applyConfirmedBonus(state:GameState,dto:BonusCollectedDTO):void 
     revision:dto.revision,x:(column+1)*TILE_SIZE,y:(row+1)*TILE_SIZE}).collect(state)
   playBonusSound(dto.b)
 }
+
+// Compartilhado pelo handler de rede e pelos testes do cliente.
+export function confirmBonusCollection(state:GameState,dto:BonusCollectedDTO,
+  roomId:string,seen:Set<number>):boolean {
+  if(dto?.roomId!==roomId||!Number.isSafeInteger(dto.sequence)||dto.sequence<=0||
+     seen.has(dto.sequence)||!Array.isArray(dto.a)||dto.a.length!==2||
+     !dto.a.every(Number.isInteger)||!Number.isSafeInteger(dto.revision)||
+     dto.revision<0||!Number.isInteger(dto.b)||!BONUS[dto.b])return false
+  const [row,column]=dto.a
+  const cells=state.blocks.blocks[row]
+  if(!cells||column<0||column>=cells.length)return false
+  seen.add(dto.sequence)
+  const cell=cells[column]
+  // Não usar destroyBlock(): se o bloco ainda estiver animando,
+  // essa função REVELARIA o bônus em vez de consumir o item.
+  // A revisão protege uma edição de terreno posterior do Flex.
+  if((cell?.t==='B'&&cell.revision===dto.revision)||
+     (cell?.t==='D'&&(cell.flexVersion??0)===dto.revision))cells[column]=null
+  applyConfirmedBonus(state,dto)
+  return true
+}

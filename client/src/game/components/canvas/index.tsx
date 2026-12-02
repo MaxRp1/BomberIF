@@ -13,7 +13,7 @@ import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import { RIAN_SPRITE_ID, RIAN_GC_FLASH_MS } from '#/rian'
 import { AdrianoCacheShareDTO, RianGcApplyDTO, RianGcRejectDTO, RianBombRejectDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory } from '~/game/entities/block'
-import { applyConfirmedBonus } from '~/game/entities/bonus'
+import { confirmBonusCollection } from '~/game/entities/bonus'
 import type { BonusCollectedDTO } from '#/dto'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
 import { EntitiesFactory } from '~/game/entities/factory'
@@ -371,23 +371,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onNullifyBlock (dto:BonusCollectedDTO) {
-    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current||
-       !Number.isSafeInteger(dto.sequence)||dto.sequence<=0||
-       pickupEventsSeenRef.current.has(dto.sequence)||
-       !Array.isArray(dto.a)||dto.a.length!==2||
-       !dto.a.every(Number.isInteger))return
-    const [row,column]=dto.a
-    const cells=state.blocks.blocks[row]
-    if(!cells||column<0||column>=cells.length)return
-    pickupEventsSeenRef.current.add(dto.sequence)
-    const cell=cells[column]
-    // Não usar destroyBlock(): se o bloco ainda estiver animando,
-    // essa função REVELARIA o bônus em vez de consumir o item.
-    // A revisão protege uma edição de terreno posterior do Flex.
-    if((cell?.t==='B'&&cell.revision===dto.revision)||
-       (cell?.t==='D'&&(cell.flexVersion??0)===dto.revision))cells[column]=null
-    // Apenas o vencedor da coleta ganha o efeito original.
-    applyConfirmedBonus(state,dto)
+    if(!state||finishedRef.current)return
+    confirmBonusCollection(state,dto,roomIdRef.current,pickupEventsSeenRef.current)
   }
 
   // O servidor anuncia a coleta positiva APENAS uma vez; a cópia

@@ -1,3 +1,8 @@
+## Publicação do frontend na branch client (02/12/2026)
+
+- Push fast-forward confirmado: bd9a27f → 006a882e2ef7115945f13a82cbbdad56edf2e013, commit `deploy: BomberIF com backend Fly.io`. Worktree temporário removido após sucesso; sem force-push. Main local sincronizada até a72991e antes deste registro documental.
+- Conferência remota na branch client: asset-manifest.json referencia main.23c53583.js; o bundle contém https://bomberif-maxrp1.fly.dev e não contém https://bomberif-azij.onrender.com. Código e artefato de produção publicados no GitHub; entrega efetiva pelo GitHub Pages ainda requer confirmação externa (consulta direta indisponível neste ambiente). Validar conexão Socket.IO e partida na versão pública antes de retirar Render. Sem alterações de gameplay, GDD preservado.
+
 ## Aprovação do build de produção e autorização de publicação (01/12/2026)
 
 - Responsável compilou client na branch infra/flyio-sao-paulo, head 5509984: CRACO concluiu em 6,82 s, sem erros bloqueantes, JS gzip 168,34 kB (main.23c53583.js). Avisos de ESLint/React Hooks, acessibilidade e compatibilidade TypeScript 5.9.3 com parser legado foram registrados; não houve correções de gameplay nesta etapa.

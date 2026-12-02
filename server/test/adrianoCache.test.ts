@@ -6,6 +6,7 @@ import type { BlockDTO, GameStateDTO } from '../../shared/dto'
 import { ADRIANO_SPRITE_ID, cachePositivePickup } from '../../shared/adrianoCache'
 import { initializeFlexBoard, onFlexBlockDestroyed } from '../src/flex'
 import { onNullifyBlock } from '../src/game'
+import { beginRankingRound, cancelRankingRound } from '../src/ranking'
 
 function fixture(name:string,bonus:NonNullable<BlockDTO['b']>,mutation:BlockDTO['mutation']='normal') {
   const roomId='cache-'+name
@@ -147,4 +148,22 @@ test('posição anterior fora do alcance e revisão inválida não consomem o it
   onNullifyBlock(f.io,f.player,{a:[3,3],revision:0})
   assert.equal(f.events.length,2)
   assert.equal(f.events[0].dto.b,1)
+})
+
+
+test('IHM do Lab resolve morte junto à confirmação e não pode ser coletado duas vezes',()=>{
+  const f=fixture('ihm-confirmed',9,'normal')
+  const blocks:(BlockDTO|null)[][]=Array.from({length:11},()=>Array(13).fill(null))
+  blocks[3][3]={t:'D',x:64,y:64,b:9,mutation:'normal'}
+  const state={blocks,blast:0,bomb:0,bonus:0,stage:1,slowFloors:[]} as GameStateDTO
+  beginRankingRound(f.roomId,[f.player.id,f.a1.id,f.a2.id],state)
+  try {
+    onNullifyBlock(f.io,f.player,{a:[3,3],revision:0})
+    assert.deepEqual(f.events.map(e=>e.name),['nb','ihm_result','kl'])
+    assert.equal(f.player.data.alive,false)
+    f.a1.data.playerX=65
+    f.a1.data.playerY=57
+    onNullifyBlock(f.io,f.a1,{a:[3,3],revision:0})
+    assert.equal(f.events.length,3)
+  } finally { cancelRankingRound(f.roomId) }
 })

@@ -114,6 +114,9 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const [cleanseStatus, setCleanseStatus] = useState('')
   const [flexStatus, setFlexStatus] = useState('')
   const [rianStatus, setRianStatus] = useState('')
+  const [adrianaStatus,setAdrianaStatus]=useState('')
+  const [skillPending,setSkillPending]=useState(false)
+  const [skillHolding,setSkillHolding]=useState(false)
 
   // Cada cliente envia ready apenas uma vez, depois de carregar recursos
   // e concluir seu aviso. A rodada começa no evento coletivo ready.
@@ -246,6 +249,9 @@ function startGame (dto:StartGameDTO) {
   setCleanseStatus('')
   setFlexStatus('')
   setRianStatus('')
+  setAdrianaStatus('')
+  setSkillPending(false)
+  setSkillHolding(false)
   setRotationRemaining(0)
   setStunRemaining(0)
 }
@@ -450,7 +456,11 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     p.adrianaRotationUntil=now+Math.max(0,dto.activeMs)
     p.skillReadyAt=now+Math.max(0,dto.readyInMs)
     p.adrianaPending=false
+    p.adrianaNotice=''
+    p.adrianaNoticeUntil=0
     if(dto.p===myself){
+      setSkillPending(false)
+      setAdrianaStatus('')
       setRotationRemaining(Math.ceil(dto.activeMs/1000))
       setSkillRemaining(0)
     }
@@ -462,6 +472,12 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     const now=Date.now()
     p.adrianaRotationUntil=now+Math.max(0,dto.activeMs)
     p.skillReadyAt=now+Math.max(0,dto.readyInMs)
+    p.adrianaNotice=dto.reason==='stunned'?'ATORDOADO':
+      dto.reason==='not-ready'?'AGUARDE A RODADA':
+      dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+    p.adrianaNoticeUntil=now+1500
+    setSkillPending(false)
+    setAdrianaStatus(p.adrianaNotice)
   }
   // O GC do Rian descarta bombas, mas nunca produz Blast/dano.
   // A geração também impede que um pacote antigo PB recrie uma bomba
@@ -481,6 +497,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     rian.rianNotice='MEMÓRIA LIMPA'
     rian.rianNoticeUntil=now+1500
     if(dto.p===myself) {
+      setSkillPending(false)
       rian.skillReadyAt=now+dto.cooldownMs
       setSkillRemaining(Math.ceil(dto.cooldownMs/1000))
       setRianStatus(rian.rianNotice)
@@ -495,7 +512,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     if(dto.reason==='cooldown'&&typeof dto.remainingMs==='number')
       rian.skillReadyAt=now+Math.max(0,dto.remainingMs)
     rian.rianNotice=dto.reason==='empty'?'SEM BOMBAS':
-      dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+      dto.reason==='cooldown'?'EM RECARGA':
+      dto.detail==='stunned'?'ATORDOADO':
+      dto.detail==='not-ready'?'AGUARDE A RODADA':'INDISPONÍVEL'
+    setSkillPending(false)
     rian.rianNoticeUntil=now+1500
     setRianStatus(rian.rianNotice)
   }
@@ -829,6 +849,11 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
 
       // Também reflete a morte do personagem, que muta Player fora do React.
       setSkillActive(player.active)
+      // Player é mutado pelo loop fora do React; publicar também as
+      // transições booleanas, mesmo quando o contador continua em zero.
+      setSkillPending(!!(player.backtrackPending||player.cleansePending||
+        player.flexPending||player.rianGcPending||player.adrianaPending))
+      setSkillHolding(!!(player.isValkenedy&&player.holding))
 
       const now = Date.now()
       const rotationLeft=player.isAdriana&&player.active?Math.max(0,player.adrianaRotationUntil-now):0
@@ -839,6 +864,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       if (player.isJoselice) setCleanseStatus(now<player.cleanseNoticeUntil?player.cleanseNotice:'')
       if (player.isFlex) setFlexStatus(now<player.flexNoticeUntil?player.flexNotice:'')
       if (player.isRian) setRianStatus(now<player.rianNoticeUntil?player.rianNotice:'')
+      if (player.isAdriana) setAdrianaStatus(now<player.adrianaNoticeUntil?player.adrianaNotice:'')
     }, 150)
 
     return () => clearInterval(interval)
@@ -945,12 +971,15 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
         $portrait={touchPortrait}
         disabled={!skillActive || !localPlayer.active || skillRemaining > 0 ||
           (stunRemaining > 0 && !localPlayer.isJoselice) ||
-          (localPlayer.isValkenedy && (localPlayer.backtrackPending || !!localPlayer.holding)) ||
-          (localPlayer.isJoselice && localPlayer.cleansePending) ||
-          (localPlayer.isFlex && localPlayer.flexPending) ||
-          (localPlayer.isRian && localPlayer.rianGcPending) ||
-          (localPlayer.isAdriana && (rotationRemaining>0 || localPlayer.adrianaPending))}
-        onClick={() => localPlayer.useCharacterSkill(state)}
+          skillPending || skillHolding ||
+          (localPlayer.isAdriana && rotationRemaining>0)}
+        onClick={() => {
+          localPlayer.useCharacterSkill(state)
+          setSkillPending(!!(localPlayer.backtrackPending||localPlayer.cleansePending||
+            localPlayer.flexPending||localPlayer.rianGcPending||localPlayer.adrianaPending))
+          if(localPlayer.isAdriana)setAdrianaStatus(localPlayer.adrianaNotice)
+          if(localPlayer.isRian)setRianStatus(localPlayer.rianNotice)
+        }}
         title={localPlayer.isAdriana
           ? 'Rotação de Base: bombas diagonais por 8s, depois 15s de recarga (E ou LB/L1)'
           : localPlayer.isRian
@@ -975,16 +1004,17 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
         <strong>{localPlayer.isAdriana?'↗ ROTACIONAR':localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
         <span>{localPlayer.isAdriana && rotationRemaining>0 ? 'ATIVO '+rotationRemaining+'s' :
           skillRemaining > 0 ? skillRemaining + 's' :
-          localPlayer.isAdriana && localPlayer.adrianaPending ? 'ATIVANDO' :
-          localPlayer.isRian && localPlayer.rianGcPending ? 'VARRENDO' :
+          localPlayer.isAdriana && skillPending ? 'ATIVANDO' :
+          localPlayer.isAdriana && adrianaStatus ? adrianaStatus :
+          localPlayer.isRian && skillPending ? 'VARRENDO' :
           localPlayer.isRian && rianStatus ? rianStatus :
-          localPlayer.isFlex && localPlayer.flexPending ? 'EDITANDO' :
+          localPlayer.isFlex && skillPending ? 'EDITANDO' :
           localPlayer.isFlex && flexStatus ? flexStatus :
-          localPlayer.isJoselice && localPlayer.cleansePending ? 'ANALISANDO' :
+          localPlayer.isJoselice && skillPending ? 'ANALISANDO' :
           localPlayer.isJoselice && cleanseStatus ? cleanseStatus :
           localPlayer.isJoselice && stunRemaining > 0 ? 'E · CURAR STUN' :
           stunRemaining > 0 ? 'ATORDOADO' :
-          localPlayer.isValkenedy && localPlayer.backtrackPending ? 'PROCESSANDO' :
+          localPlayer.isValkenedy && skillPending ? 'PROCESSANDO' :
           localPlayer.isValkenedy && backtrackStatus ? backtrackStatus : 'E · LB/L1'}</span>
       </SkillButton>
     )}

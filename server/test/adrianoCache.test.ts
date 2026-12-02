@@ -67,6 +67,7 @@ test('coleta válida compartilha um único evento com TODA a sala',()=>{
   onNullifyBlock(f.io,f.player,{a:[3,3]})
   assert.equal(f.events.length,2)
   assert.equal(f.events[0].name,'nb')
+  assert.deepEqual(f.events[0].dto,{roomId:f.roomId,a:[3,3],p:0,sequence:1,revision:0,b:2,mutation:'buff'})
   assert.equal(f.events[1].name,'adriano_cache_share')
   assert.deepEqual(f.events[1].dto,{
     roomId:f.roomId,collector:0,sequence:1,b:2,mutation:'buff'
@@ -121,4 +122,29 @@ test('rejeita coleta em partida encerrada, morto e posição inválida',()=>{
   f.player.data.backtrackRoundReady=true
   onNullifyBlock(f.io,f.player,{a:[99,99]})
   assert.equal(f.events.length,0)
+})
+
+
+test('coleta concorrente de dois jogadores concede uma confirmação e um cache',()=>{
+  const f=fixture('race',2,'buff')
+  f.a1.data.playerX=65
+  f.a1.data.playerY=57
+  onNullifyBlock(f.io,f.player,{a:[3,3],revision:0})
+  onNullifyBlock(f.io,f.a1,{a:[3,3],revision:0})
+  assert.deepEqual(f.events.map(e=>e.name),['nb','adriano_cache_share'])
+  assert.equal(f.events[0].dto.p,0)
+  assert.equal(f.events[1].dto.collector,0)
+})
+
+test('posição anterior fora do alcance e revisão inválida não consomem o item',()=>{
+  const f=fixture('position',1)
+  f.player.data.playerX=32
+  onNullifyBlock(f.io,f.player,{a:[3,3],revision:0})
+  assert.equal(f.events.length,0)
+  f.player.data.playerX=65
+  onNullifyBlock(f.io,f.player,{a:[3,3],revision:99})
+  assert.equal(f.events.length,0)
+  onNullifyBlock(f.io,f.player,{a:[3,3],revision:0})
+  assert.equal(f.events.length,2)
+  assert.equal(f.events[0].dto.b,1)
 })

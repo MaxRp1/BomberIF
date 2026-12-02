@@ -3,7 +3,7 @@ import { stampAdrianaBomb } from '~/adriana'
 import { ADRIANA_SPRITE_ID } from '#/adriana'
 import { Server } from 'socket.io'
 import { FRANK_SPRITE_ID } from '#/constants'
-import { KICK_VIRUS_STUN_MS } from '#/virus'
+import { KICK_VIRUS_STUN_MS, LABORATORY_STAGE } from '#/virus'
 import { FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmPickupDTO, IhmResultDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, NullifyBlockDTO, PlaceBombDTO } from '#/dto'
 import { Socket } from '~/extends'
 import { claimIhmPickup, registerDefeat } from '~/ranking'
@@ -11,7 +11,7 @@ import { backtrackingMoveEpochAllowed, clearBacktrackingForSocket, trackBacktrac
 import { onFlexBombPlaced, onFlexBonusPicked } from '~/flex'
 import { cachePositivePickup } from '#/adrianoCache'
 import { registerRianBomb } from '~/rian'
-import type { AdrianoCacheShareDTO } from '#/dto'
+import type { AdrianoCacheShareDTO, BonusCollectedDTO } from '#/dto'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
@@ -109,18 +109,28 @@ export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
 }
 
 export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
-  if (!dto || !Array.isArray(dto.a) || dto.a.length!==2) return
+  if (!dto || !Array.isArray(dto.a) || dto.a.length!==2 || isStunned(socket)) return
   // O servidor só aceita a coleta de um bônus realmente REVELADO,
   // ainda presente no mapa, e próximo do próprio jogador que solicitou.
-  const picked=onFlexBonusPicked(socket,dto.a)
+  const picked=onFlexBonusPicked(socket,dto.a,dto.revision)
   if(!picked)return
   const roomId=socket.data.roomId
-  io.to(roomId).emit('nb',dto)
+  const confirmation:BonusCollectedDTO={
+    roomId,a:dto.a,p:socket.data.index,sequence:picked.sequence,
+    revision:picked.revision,b:picked.bonus.b,mutation:picked.bonus.mutation
+  }
+  io.to(roomId).emit('nb',confirmation)
 
   // O estágio é atribuído pelo servidor na criação da rodada.
   // Não assumir um mapa caso o socket ainda não tenha esse estado.
   const stage=socket.data.gameStage
   if(typeof stage!=='number')return
+  // No Lab, a morte do IHM pertence à mesma coleta exclusiva. Não
+  // esperar outra mensagem do navegador (o jogador pode já ter se movido).
+  if(picked.bonus.b===9&&stage===LABORATORY_STAGE){
+    onIhmPickup(io,socket,{a:dto.a})
+    return
+  }
   const positive=cachePositivePickup(
     picked.bonus.b,stage,picked.bonus.mutation
   )

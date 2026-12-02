@@ -18,7 +18,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire } from '~/services/socket'
+import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -59,6 +59,8 @@ export interface Player {
   adrianaRotationUntil : number
   adrianaPending    : boolean
   adrianaRequestedAt : number
+  adrianaNotice      : string
+  adrianaNoticeUntil : number
   rianGcPending     : boolean
   rianGcRequestedAt : number
   rianFlashUntil    : number
@@ -209,6 +211,8 @@ export function PlayerFactory (props:PlayerProps) : Player {
     adrianaRotationUntil:0,
     adrianaPending:false,
     adrianaRequestedAt:0,
+    adrianaNotice:'',
+    adrianaNoticeUntil:0,
     rianGcPending:false,
     rianGcRequestedAt:0,
     rianFlashUntil:0,
@@ -475,12 +479,14 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
-  if(this.myself && this.adrianaPending && now-this.adrianaRequestedAt>2500){
+  if(this.myself && this.adrianaPending && (!socket.connected||now-this.adrianaRequestedAt>2500)){
     this.adrianaPending=false
+    this.adrianaNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO'
+    this.adrianaNoticeUntil=now+1500
   }
-  if(this.myself && this.rianGcPending && now-this.rianGcRequestedAt>2500){
+  if(this.myself && this.rianGcPending && (!socket.connected||now-this.rianGcRequestedAt>2500)){
     this.rianGcPending=false
-    this.rianNotice='SEM RESPOSTA'
+    this.rianNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO'
     this.rianNoticeUntil=now+1500
   }
   if (this.myself && this.flexPending && now-this.flexRequestedAt>2500) {
@@ -748,9 +754,16 @@ function useAdrianaRotation(this:Player){
   const now=Date.now()
   if(this.adrianaPending||now<this.stunnedUntil||now<this.skillReadyAt||
      now<this.adrianaRotationUntil||now-this.lastSkillRequestAt<250)return
+  if(!socket.connected){
+    this.adrianaNotice='SEM CONEXÃO'
+    this.adrianaNoticeUntil=now+1500
+    return
+  }
   this.lastSkillRequestAt=now
   this.adrianaPending=true
   this.adrianaRequestedAt=now
+  this.adrianaNotice='ATIVANDO'
+  this.adrianaNoticeUntil=now+2500
   emitAdrianaRotationRequest()
 }
 
@@ -760,6 +773,11 @@ function useRianGarbageCollector(this:Player){
   const now=Date.now()
   if(this.rianGcPending||now<this.stunnedUntil||now<this.skillReadyAt)return
   if(now-this.lastSkillRequestAt<250)return
+  if(!socket.connected){
+    this.rianNotice='SEM CONEXÃO'
+    this.rianNoticeUntil=now+1500
+    return
+  }
   this.lastSkillRequestAt=now
   this.rianGcPending=true
   this.rianGcRequestedAt=now
@@ -1013,6 +1031,8 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.backtrackPending=false
   this.adrianaPending=false
   this.adrianaRotationUntil=0
+  this.adrianaNotice=''
+  this.adrianaNoticeUntil=0
   this.rianGcPending=false
   this.rianFlashUntil=0
   this.rianNotice=''

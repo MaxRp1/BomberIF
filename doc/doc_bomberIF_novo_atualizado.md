@@ -1,3 +1,9 @@
+## Integração das correções multiplayer na main (04/12/2026)
+
+- PR #26 integrado mediante autorização do responsável, merge commit `8c407982104177f6a74fbc5081353cc19ec527e8`, preservando os 22 commits da branch `fix/powerup-collection-adriano`. Alterações: confirmação única de coleta, Cache Compartilhado, IHM e sincronização/feedback do HUD de habilidades ativas.
+- Conferência pré-merge: branch 22 commits à frente e 0 atrás da main, 15 arquivos modificados, sem conflitos. Não havia resultados de CI associados ao head; execução local das suítes, builds e regressão multiplayer não confirmada nesta conversa. Não interpretar integração como comprovação de correção em produção.
+- Backend Fly.io e frontend GitHub Pages não foram republicados nesta etapa. A mudança no protocolo `nb` exige atualização coordenada de ambos os artefatos, preferencialmente sem partidas em andamento, após validação. GDD e README preservados, sem mudança nas regras ou requisitos de execução.
+
 ## Feedback e sincronização do HUD das habilidades ativas (02/12/2026 — em teste)
 
 - Relato: cliques na habilidade de Adriana e Rian por vezes não ativavam ou não produziam retorno visível. Inspeção: botão usava campos mutáveis de Player sem estado React para pendência; quando o contador permanecia em zero, o React podia não renderizar a mudança. Adriana limpava pendência após 2,5 s sem aviso e rejeições não informavam motivo. Rian depende de bomba armada registrada e não consome cooldown quando o servidor retorna empty.

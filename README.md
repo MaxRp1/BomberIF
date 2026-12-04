@@ -24,12 +24,12 @@ Este repositório é um fork do projeto original de Vinícius Nogueira Proença,
 
 | Componente | Tecnologia / ambiente |
 | --- | --- |
-| Frontend | React, TypeScript, CRACO, Canvas 2D, Styled Components e Redux; GitHub Pages (branch client) |
+| Frontend | React, TypeScript, CRACO, Canvas 2D, Styled Components e Redux; GitHub Pages (workflow manual; branch client legada) |
 | Backend | Node.js, Express, Socket.IO, TypeScript e esbuild |
 | Infraestrutura de produção | Fly.io, região São Paulo (gru), uma máquina compartilhada de 512 MB |
 | Código compartilhado | shared/ — DTOs, constantes e regras comuns |
 
-A configuração padrão do frontend de produção utiliza `https://bomberif-maxrp1.fly.dev`. O desenvolvimento local continua utilizando `https://localhost:4000`. A variável `REACT_APP_SERVER_URL` permite escolher outro backend em tempo de build/dev. A integração do código não publica automaticamente o frontend; ver o guia de deploy para publicar na branch client.
+A configuração padrão do frontend de produção utiliza `https://bomberif-maxrp1.fly.dev`. O desenvolvimento local continua utilizando `https://localhost:4000`. A variável `REACT_APP_SERVER_URL` permite escolher outro backend em tempo de build/dev. A integração do código não publica automaticamente o frontend; consulte o guia de deploy para publicar pelo GitHub Actions ou recuperar o fluxo legado.
 
 ## Como rodar localmente
 
@@ -84,7 +84,11 @@ cd ../client
 yarn build
 ```
 
-Para publicar o backend, execute `fly deploy --remote-only --ha=false -a bomberif-maxrp1` na raiz do repositório, com flyctl autenticado e autorização. O frontend é compilado e publicado separadamente na branch client. Consulte o guia abaixo para evitar force-push, verificar o endpoint e realizar rollback.
+### Publicação pelo GitHub Actions
+
+O workflow manual [Publicar BomberIF](https://github.com/MaxRp1/BomberIF/actions/workflows/publish-bomberif.yml) valida e compila os dois componentes; o deploy coordenado é opcional e exige confirmação de manutenção. Configure primeiro o secret `FLY_API_TOKEN` e a fonte GitHub Actions em Settings > Pages conforme o guia de deploy. Merge na main não publica automaticamente. A branch client permanece como histórico e alternativa de recuperação; o novo workflow publica o artefato diretamente no Pages.
+
+O procedimento manual com `fly deploy --remote-only --ha=false -a bomberif-maxrp1` continua disponível para o backend. Consulte o guia para publicar o par compatível e fazer rollback.
 
 ## Documentação
 

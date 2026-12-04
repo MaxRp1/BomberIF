@@ -1,0 +1,189 @@
+name: Publicar BomberIF
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publicar backend e frontend (desmarcado = apenas validar)"
+        type: boolean
+        required: true
+        default: false
+      confirm_idle:
+        description: "Confirmo a janela de manutenção sem jogadores conectados"
+        type: boolean
+        required: true
+        default: false
+
+concurrency:
+  group: bomberif-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Testar e compilar
+    if: github.repository == 'MaxRp1/BomberIF' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      bundle: ${{ steps.bundle.outputs.path }}
+    steps:
+      - name: Conferir autorização de publicação
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          CONFIRM_IDLE: ${{ inputs.confirm_idle }}
+        run: |
+          if [[ "$PUBLISH" == true && "$CONFIRM_IDLE" != true ]]; then
+            echo "::error::Confirme a janela de manutenção antes de publicar."
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Configurar Yarn Classic
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+          yarn --version
+      - name: Instalar dependências do servidor
+        working-directory: server
+        run: |
+          if [[ -f yarn.lock ]]; then
+            yarn install --frozen-lockfile --non-interactive
+          else
+            yarn install --non-interactive
+          fi
+      - name: Typecheck, todas as suítes e build do servidor
+        working-directory: server
+        run: |
+          yarn typecheck
+          for script in $(node -p 'Object.keys(require("./package.json").scripts).filter(s => s.startsWith("test:")).join(" ")'); do
+            echo "::group::$script"
+            yarn "$script"
+            echo "::endgroup::"
+          done
+          yarn build
+      - name: Instalar dependências do cliente
+        working-directory: client
+        run: |
+          if [[ -f yarn.lock ]]; then
+            yarn install --frozen-lockfile --non-interactive
+          else
+            yarn install --non-interactive
+          fi
+      - name: Testar cliente
+        working-directory: client
+        env:
+          CI: 'true'
+        run: yarn test --watchAll=false --runInBand
+      - name: Compilar frontend de produção
+        working-directory: client
+        env:
+          # Avisos de ESLint não bloqueiam o build, como no procedimento manual.
+          CI: 'false'
+          PUBLIC_URL: /BomberIF
+          REACT_APP_SERVER_URL: https://bomberif-maxrp1.fly.dev
+        run: yarn build
+      - name: Validar endpoint e caminho do bundle
+        id: bundle
+        working-directory: client
+        run: |
+          bundle=$(node -p 'require("./build/asset-manifest.json").files["main.js"]')
+          [[ "$bundle" =~ ^/BomberIF/static/js/main\.[a-f0-9]+\.js$ ]]
+          file="build/${bundle#/BomberIF/}"
+          test -s "$file"
+          grep -Fq 'https://bomberif-maxrp1.fly.dev' "$file"
+          if grep -Fq 'https://bomberif-azij.onrender.com' "$file"; then
+            echo "::error::O bundle ainda contém o endereço antigo."
+            exit 1
+          fi
+          echo "path=$bundle" >> "$GITHUB_OUTPUT"
+          echo "Build validado: $bundle" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preparar artefato do GitHub Pages
+        if: inputs.publish
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: client/build
+          retention-days: 7
+
+  publish:
+    name: Publicar Fly.io e GitHub Pages
+    if: inputs.publish && inputs.confirm_idle && github.repository == 'MaxRp1/BomberIF' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Conferir configuração do Pages antes do Fly.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [[ "$source" != workflow ]]; then
+            echo "::error::Em Settings > Pages > Source, selecione GitHub Actions."
+            exit 1
+          fi
+      - name: Conferir secret do Fly.io
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [[ -z "$FLY_API_TOKEN" ]]; then
+            echo "::error::Configure o secret FLY_API_TOKEN."
+            exit 1
+          fi
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200 # master fixado
+      - name: Conferir se não há clientes conectados
+        run: |
+          count=$(curl --fail --silent --show-error --max-time 15 https://bomberif-maxrp1.fly.dev/players/count)
+          if [[ "$count" != 0 ]]; then
+            echo "::error::Há clientes conectados ou a resposta do servidor é inesperada. Feche o jogo e tente novamente."
+            exit 1
+          fi
+      - name: Atualizar backend existente
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only --ha=false -a bomberif-maxrp1
+      - name: Verificar resposta HTTP do backend
+        run: |
+          count=$(curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 15 https://bomberif-maxrp1.fly.dev/players/count)
+          [[ "$count" =~ ^[0-9]+$ ]]
+          echo "Backend respondeu HTTP 2xx com contagem válida." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar frontend validado
+        id: pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Conferir bundle no site público
+        env:
+          EXPECTED_BUNDLE: ${{ needs.validate.outputs.bundle }}
+        run: |
+          html=$(mktemp)
+          for i in $(seq 1 18); do
+            if curl --fail --silent --show-error --max-time 15 \
+              "https://maxrp1.github.io/BomberIF/?release=$GITHUB_SHA" -o "$html" &&
+              grep -Fq "$EXPECTED_BUNDLE" "$html"; then
+              echo "Frontend público: $EXPECTED_BUNDLE" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Deploy do Pages retornou, mas o bundle esperado não foi observado. Verifique a publicação e o cache; não houve rollback automático."
+          exit 1
+      - name: Registrar resultado
+        if: always()
+        run: |
+          echo "Commit de origem: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Resultado do job de publicação: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "A validação multiplayer em uma partida real continua necessária." >> "$GITHUB_STEP_SUMMARY"

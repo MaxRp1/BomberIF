@@ -1,3 +1,9 @@
+## Automação de publicação coordenada (04/12/2026)
+
+- O responsável informou que publicou as correções do PR #26 no Fly.io e GitHub Pages com sucesso. O manifesto remoto da branch client passou a referenciar main.42ecb2bb.js; não há logs completos da publicação nem teste independente de partida nesta etapa.
+- A pedido do responsável, branch infra/manual-production-workflow adiciona .github/workflows/publish-bomberif.yml, acionado apenas por workflow_dispatch na main. Modo padrão validação; publish e confirm_idle precisam ser habilitados para publicar. Node 22, Yarn 1.22.22, typecheck, scripts test:* do servidor, Jest/CRACO do cliente, builds e verificação do bundle antes de qualquer deploy. Actions externas de topo fixadas por SHA. Job de publicação checa configuração Pages, secret Fly e contagem zero de conexões, atualiza app existente, testa HTTP, publica artefato validado e verifica HTML público. Sem force-push; concorrência bloqueia execução simultânea do workflow.
+- Configuração única pelo responsável: criar secret FLY_API_TOKEN com token limitado ao app e prazo de validade; mudar fonte do GitHub Pages para GitHub Actions e permitir main no ambiente github-pages. Branch client preservada como histórico/rollback; não é atualizada pelo novo fluxo. README e guia de deploy atualizados. Não há deploy automático por merge, não há rollback automático e a checagem de conexões não impede entradas posteriores. Lockfiles ainda não versionados; rebuild remoto pode resolver dependências diferentes. Primeira execução ainda pendente; nenhuma alteração de gameplay, GDD preservado.
+
 ## Integração das correções multiplayer na main (04/12/2026)
 
 - PR #26 integrado mediante autorização do responsável, merge commit `8c407982104177f6a74fbc5081353cc19ec527e8`, preservando os 22 commits da branch `fix/powerup-collection-adriano`. Alterações: confirmação única de coleta, Cache Compartilhado, IHM e sincronização/feedback do HUD de habilidades ativas.

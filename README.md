@@ -24,12 +24,12 @@ Este repositório é um fork do projeto original de Vinícius Nogueira Proença,
 
 | Componente | Tecnologia / ambiente |
 | --- | --- |
-| Frontend | React, TypeScript, CRACO, Canvas 2D, Styled Components e Redux; GitHub Pages (branch client) |
+| Frontend | React, TypeScript, CRACO, Canvas 2D, Styled Components e Redux; GitHub Pages (workflow manual; branch client legada) |
 | Backend | Node.js, Express, Socket.IO, TypeScript e esbuild |
 | Infraestrutura de produção | Fly.io, região São Paulo (gru), uma máquina compartilhada de 512 MB |
 | Código compartilhado | shared/ — DTOs, constantes e regras comuns |
 
-A configuração padrão do frontend de produção utiliza `https://bomberif-maxrp1.fly.dev`. O desenvolvimento local continua utilizando `https://localhost:4000`. A variável `REACT_APP_SERVER_URL` permite escolher outro backend em tempo de build/dev. A integração do código não publica automaticamente o frontend; ver o guia de deploy para publicar na branch client.
+A configuração padrão do frontend de produção utiliza `https://bomberif-maxrp1.fly.dev`. O desenvolvimento local continua utilizando `https://localhost:4000`. A variável `REACT_APP_SERVER_URL` permite escolher outro backend em tempo de build/dev. A integração do código não publica automaticamente o frontend; consulte o guia de deploy para publicar pelo GitHub Actions ou recuperar o fluxo legado.
 
 ## Como rodar localmente
 

@@ -50,8 +50,9 @@ export function onRianBombResolved(socket:Socket,id:unknown):void {
   if(bomb?.ownerSocketId===socket.id)round.bombs.delete(id)
 }
 
-function reject(socket:Socket,reason:RianGcRejectDTO['reason'],remainingMs?:number):void{
+function reject(socket:Socket,reason:RianGcRejectDTO['reason'],remainingMs?:number,detail?:RianGcRejectDTO['detail']):void{
   const dto:RianGcRejectDTO={reason}
+  if(detail)dto.detail=detail
   if(remainingMs!==undefined)dto.remainingMs=Math.max(0,remainingMs)
   socket.emit('rian_gc_reject',dto)
 }
@@ -62,13 +63,19 @@ export function onRianGarbageCollect(io:Server,socket:Socket):void{
   const round=rounds.get(roomId)
   if(!room||!round||!room.has(socket.id)||!socket.connected||
      !socket.rooms.has(roomId)||socket.data.spriteId!==RIAN_SPRITE_ID||
-     socket.data.alive!==true||socket.data.backtrackRoundReady!==true||
-     !Number.isInteger(socket.data.index)||(socket.data.stunnedUntil??0)>now||
-     Array.from(room).some(id=>{
-       const peer=io.sockets.sockets.get(id) as Socket|undefined
-       return !peer||peer.data.backtrackRoundReady!==true
-     })) {
+     socket.data.alive!==true||!Number.isInteger(socket.data.index)) {
     reject(socket,'unavailable')
+    return
+  }
+  if((socket.data.stunnedUntil??0)>now){
+    reject(socket,'unavailable',undefined,'stunned')
+    return
+  }
+  if(socket.data.backtrackRoundReady!==true||Array.from(room).some(id=>{
+    const peer=io.sockets.sockets.get(id) as Socket|undefined
+    return !peer||peer.data.backtrackRoundReady!==true
+  })){
+    reject(socket,'unavailable',undefined,'not-ready')
     return
   }
   const readyAt=socket.data.rianGcReadyAt??0

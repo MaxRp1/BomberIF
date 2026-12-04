@@ -173,3 +173,22 @@ test('integração: handler PB não retransmite bombas de geração anterior',()
   assert.equal(f.events.filter(e=>e.event==='pb').length,count+1)
   clearRianRound(f.roomId)
 })
+
+
+test('recusas por stun e rodada não pronta explicam o motivo e preservam recarga',()=>{
+  const f=setup('reason')
+  try {
+    registerRianBomb(f.other,f.bomb('A'))
+    f.rian.data.stunnedUntil=Date.now()+10000
+    onRianGarbageCollect(f.io,f.rian)
+    assert.equal(f.events.at(-1)?.dto.detail,'stunned')
+    f.rian.data.stunnedUntil=0
+    f.other.data.backtrackRoundReady=false
+    onRianGarbageCollect(f.io,f.rian)
+    assert.equal(f.events.at(-1)?.dto.detail,'not-ready')
+    assert.equal(f.rian.data.rianGcReadyAt,0)
+    f.other.data.backtrackRoundReady=true
+    onRianGarbageCollect(f.io,f.rian)
+    assert.equal(f.events.at(-1)?.event,'rian_gc_apply')
+  } finally {clearRianRound(f.roomId)}
+})

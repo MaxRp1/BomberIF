@@ -1,6 +1,6 @@
 import { onAdrianaRotation } from '~/adriana'
 import { Server } from 'socket.io'
-import { onFlingBomb, onFrankLifeUsed, onHoldBomb, onIhmPickup, onKickImpact, onKill, onMove, onMoveBomb, onNullifyBlock, onPlaceBomb } from '~/game'
+import { onFlingBomb, onFrankLifeUsed, onHoldBomb, onKickImpact, onKill, onMove, onMoveBomb, onNullifyBlock, onPlaceBomb } from '~/game'
 import { changeLobby, createLobby, exitPairing, joinRoom, onDisconnect, onReady, previewLobbyMap, selectCharacter, sendToLobby, setLobbyReady, setUser } from '~/manager'
 import { onStunFire, onStunHit } from '~/stun'
 import { onBacktrackCancel, onBacktrackConfirm, onBacktrackRequest } from '~/backtracking'
@@ -45,7 +45,8 @@ export default function ioListener (io:Server) {
     socket.on('nb', dto => onNullifyBlock(io, socket, dto))
     socket.on('kl', dto => onKill(io, socket, dto))
     socket.on('frank_life_used', () => onFrankLifeUsed(io, socket))
-    socket.on('ihm_pickup', dto => onIhmPickup(io, socket, dto))
+    // Clientes antigos ainda podem emitir ihm_pickup; só a coleta nb pode consumir o item.
+    socket.on('ihm_pickup', dto => onNullifyBlock(io, socket, dto))
     socket.on('stun_fire', dto => onStunFire(io, socket, dto))
     socket.on('stun_hit', dto => onStunHit(io, socket, dto))
     socket.on('backtrack_request', () => onBacktrackRequest(io,socket))

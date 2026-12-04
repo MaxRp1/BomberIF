@@ -118,3 +118,20 @@ test('alcance zero preserva vírus e alcance um atinge só centro',()=>{
   assert.deepEqual(traceDiagonalBlast(empty(),[3,3],0),{damage:[],destructible:[]})
   assert.deepEqual(traceDiagonalBlast(empty(),[3,3],1).damage,[[3,3]])
 })
+
+
+test('motivo explícito em recusas de stun, rodada e cooldown',()=>{
+  const f=setup()
+  f.adriana.data.stunnedUntil=2000
+  onAdrianaRotation(f.io,f.adriana,1000)
+  assert.equal(f.events.at(-1)?.dto.reason,'stunned')
+  f.adriana.data.stunnedUntil=0
+  f.other.data.backtrackRoundReady=false
+  onAdrianaRotation(f.io,f.adriana,1000)
+  assert.equal(f.events.at(-1)?.dto.reason,'not-ready')
+  f.other.data.backtrackRoundReady=true
+  onAdrianaRotation(f.io,f.adriana,1000)
+  onAdrianaRotation(f.io,f.adriana,1001)
+  assert.equal(f.events.at(-1)?.dto.reason,'cooldown')
+  assert.equal(f.adriana.data.adrianaReadyAt,24000)
+})

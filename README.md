@@ -84,7 +84,11 @@ cd ../client
 yarn build
 ```
 
-Para publicar o backend, execute `fly deploy --remote-only --ha=false -a bomberif-maxrp1` na raiz do repositório, com flyctl autenticado e autorização. O frontend é compilado e publicado separadamente na branch client. Consulte o guia abaixo para evitar force-push, verificar o endpoint e realizar rollback.
+### Publicação pelo GitHub Actions
+
+O workflow manual [Publicar BomberIF](https://github.com/MaxRp1/BomberIF/actions/workflows/publish-bomberif.yml) valida e compila os dois componentes; o deploy coordenado é opcional e exige confirmação de manutenção. Configure primeiro o secret `FLY_API_TOKEN` e a fonte GitHub Actions em Settings > Pages conforme o guia de deploy. Merge na main não publica automaticamente. A branch client permanece como histórico e alternativa de recuperação; o novo workflow publica o artefato diretamente no Pages.
+
+O procedimento manual com `fly deploy --remote-only --ha=false -a bomberif-maxrp1` continua disponível para o backend. Consulte o guia para publicar o par compatível e fazer rollback.
 
 ## Documentação
 

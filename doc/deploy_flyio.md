@@ -1,5 +1,36 @@
 # Fly.io — backend do BomberIF
 
+## Publicação manual pelo GitHub Actions (novo fluxo)
+
+O workflow [Publicar BomberIF](../.github/workflows/publish-bomberif.yml) roda apenas quando alguém autorizado o inicia manualmente na branch main. Por padrão valida sem publicar. Merge de PR não dispara deploy. Não requer manter a VM Kali ligada.
+
+### Configuração única
+
+1. Gere na sua máquina autenticada um token de deploy limitado ao app, com validade de 90 dias:
+   ```bash
+   fly tokens create deploy -a bomberif-maxrp1 -x 2160h
+   ```
+   Copie a saída completa, inclusive o prefixo FlyV1 e o espaço. Nunca envie o token em chat, commit, log ou issue.
+2. Em [Settings > Secrets and variables > Actions](https://github.com/MaxRp1/BomberIF/settings/secrets/actions), crie um repository secret chamado `FLY_API_TOKEN` com esse valor. Alternativamente, use um secret no ambiente github-pages. Ao expirar, gere outro e substitua o valor; revogue tokens antigos ou expostos.
+3. Em [Settings > Pages](https://github.com/MaxRp1/BomberIF/settings/pages), altere Source de Deploy from a branch para GitHub Actions. Não delete a branch client. Se o ambiente github-pages restringir deploys à branch client, autorize main em Settings > Environments > github-pages. Não é necessário criar PAT nem liberar escrita global em contents. Verifique as configurações antes de iniciar uma publicação, em janela de manutenção.
+4. Em [Actions](https://github.com/MaxRp1/BomberIF/actions), habilite workflows se o repositório exigir (fork). Selecione Publicar BomberIF > Run workflow > main. No primeiro teste deixe publish e confirm_idle desmarcados. O job de publicação ficará skipped; isso é normal.
+
+### Publicar após validar
+
+Em Actions > Publicar BomberIF > Run workflow, escolha main. Marque publish e confirm_idle depois de fechar o jogo e avisar os demais jogadores. O workflow instala dependências com Yarn Classic 1.22.22 e Node 22, executa typecheck, todos os scripts test:* do servidor, build do servidor, testes e build do cliente, confirma o hostname Fly.io e empacota o frontend. O build do React usa CI=false apenas para não bloquear avisos ESLint preexistentes; erros e testes com falha bloqueiam a publicação.
+
+O segundo job verifica a fonte do Pages, a presença do secret e se /players/count retorna 0; o endpoint conta conexões Socket.IO, inclusive lobby, não apenas partidas. Faz deploy remoto do app existente com --ha=false, verifica HTTP e só então publica o mesmo artefato de frontend validado via deploy-pages. Confere se o HTML público referencia o bundle esperado. Todos os jobs usam o commit selecionado no dispatch. As actions externas de topo estão fixadas em SHAs; não há force-push. O token de Fly só é usado no job de publicação e nunca é incluído no bundle.
+
+### Limitações e recuperação
+
+- A verificação de clientes é pontual, não um bloqueio de novas conexões; mantenha a janela de manutenção durante todo o processo. O estado em RAM pode ser perdido no restart. Publique ambos juntos e peça aos jogadores que recarreguem o site.
+- Se testes/build falharem, nenhum deploy é iniciado. Se Fly falhar, Pages não é publicado. Se Pages falhar após Fly, pode existir um intervalo incompatível: não há rollback automático. Corrija a falha e republique o par compatível; se necessário use o release Fly anterior e o artefato/commit de frontend correspondente. Não reverter só um lado sem conferir compatibilidade.
+- GitHub Actions utiliza o mecanismo de artefatos do Pages, não atualiza a branch client. O push manual nessa branch não publica enquanto a fonte for GitHub Actions. Para restaurar o fluxo legado, volte Source para Deploy from a branch > client > /(root) e confira que o artefato dessa branch corresponde ao backend ativo. Nunca use force-push como recuperação.
+- Os lockfiles do cliente e servidor ainda não estão versionados. O workflow usa frozen-lockfile quando houver, mas a instalação atual e o rebuild remoto do Docker podem resolver versões diferentes. Recomenda-se versionar lockfiles e adaptar Dockerfile em alteração separada. Actions usam runner hospedado pelo GitHub; acompanhe limites e custos de GitHub/Fly.
+- O sucesso de HTTP e do bundle não substitui um teste de partida multiplayer. Primeira execução real deste workflow ainda não verificada; use modo apenas validar primeiro.
+
+Referências oficiais: https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages e https://fly.io/docs/flyctl/integrating/.
+
 ## Estado da migração (01/12/2026)
 Aplicação `bomberif-maxrp1`, em São Paulo (`gru`), uma máquina shared CPU de 512 MB, porta interna 4000 e HTTPS no Fly Proxy. Deploy inicial realizado pelo responsável, máquina iniciada e health check 1/1 aprovado. GET /players/count retornou HTTP 200 e corpo 0; logs registraram requisições do frontend local. O responsável confirmou que a gameplay funciona normalmente no Fly.io. Isso não substitui a execução integral das suítes ou teste de carga de quatro jogadores.
 

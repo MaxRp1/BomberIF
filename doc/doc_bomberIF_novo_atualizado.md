@@ -1,3 +1,7 @@
+## Primeira validação do pipeline CI/CD (09/12/2026)
+
+Em 09/12/2026, primeira execução em modo validação aprovada ([run 48300286576](https://github.com/MaxRp1/BomberIF/actions/runs/48300286576), commit f59bfa2): 23 suítes/scripts do servidor, 256 testes aprovados, zero falhas; cliente 6 suítes, 32 testes aprovados; typecheck e ambos os builds concluídos. Build frontend com avisos não bloqueantes, main.60296351.js (171,18 kB gzip), endpoint validado. Job de publicação ignorado intencionalmente. O responsável informou ter configurado secret e Pages; autenticação Fly, publicação por artefato e validação multiplayer ainda não foram exercitadas pelo pipeline.
+
 ## Automação de publicação coordenada (04/12/2026)
 
 - PR #27 mesclado na main mediante solicitação do responsável (merge commit `5fb73c248c4aae8e97423c4e3d819f8a74db73d3`). Workflow conferido na main, blob `f44f663488bd48ed54b38690f91d3dc10ad03550`. Nenhum deploy acionado; configuração inicial e execução de validação pendentes.

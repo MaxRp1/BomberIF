@@ -45,6 +45,9 @@ export const STUN_COOLDOWN_MS = 20000
 export const STUN_PROJECTILE_SPEED = 0.24 // pixels por milissegundo
 export const STUN_PROJECTILE_LIFETIME_MS = 1400
 
+// Snapshots de movimento em até 20 Hz, sem reduzir a simulação local.
+export const MOVEMENT_SYNC_INTERVAL_MS = 50
+
 export const PRESS_INTERVAL = 150
 
 export const SPEED = 1

@@ -76,3 +76,12 @@ test('timeout de resposta descongela controles sem gastar carga localmente',()=>
   expect(f.guitarist.bombs).toBe(1)
   expect(f.guitarist.refreshMovement).toHaveBeenCalled()
 })
+
+test('parede indestrutível local da morte súbita bloqueia a onda e os passos seguintes',()=>{
+  const f=fixture()
+  f.cells[3][3]={t:'I'}
+  expect(applyPibuwrStep(f.state,step,f.seen)).toBe(false)
+  f.victim.x=80
+  expect(applyPibuwrStep(f.state,{...step,step:2,a:[3,4]},f.seen)).toBe(false)
+  expect(f.victim.kill).not.toHaveBeenCalled()
+})

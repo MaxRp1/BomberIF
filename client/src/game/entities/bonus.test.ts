@@ -4,6 +4,7 @@ import { emitMove, emitNullifyBlock } from '~/services/socket'
 import { playBonusSound } from '~/game/sound/bonus'
 import { BonusFactory, confirmBonusCollection } from './bonus'
 import { BlocksFactory, applyFlexRemoval } from './block'
+import { newPibuwrClient } from './pibuwr'
 
 jest.mock('~/services/socket',()=>({emitMove:jest.fn(),emitNullifyBlock:jest.fn()}))
 jest.mock('~/game/sound/bonus',()=>({playBonusSound:jest.fn()}))
@@ -111,4 +112,27 @@ test('remoção do Flex preserva tipo de bônus, ignora revisões antigas e remo
   expect(blocks.getBlock([0,1])).toBeNull()
   expect(applyFlexRemoval(blocks,[0,2],1)).toBe(false)
   expect(blocks.getBlock([0,2])?.t).toBe('I')
+})
+
+test('Pibuwr recebe uma carga extra por coleta confirmada sem duplicar o efeito',()=>{
+  const f=fixture()
+  f.state.players.myself!.pibuwr=newPibuwrClient()
+  expect(confirmBonusCollection(f.state,dto,'room',f.seen)).toBe(true)
+  expect(f.state.players.myself!.pibuwr!.capacity).toBe(2)
+  expect(f.player.bombs).toBe(2)
+  expect(confirmBonusCollection(f.state,dto,'room',f.seen)).toBe(false)
+  expect(f.state.players.myself!.pibuwr!.capacity).toBe(2)
+})
+
+test('Troca de Dados não concede carregamento a Pibuwr nem com mutação',()=>{
+  for(const mutation of ['normal','buff','virus'] as const){
+    const f=fixture()
+    const p=f.state.players.myself!
+    p.pibuwr=newPibuwrClient();p.hold=false;p.holdMutation=null
+    f.state.blocks.blocks[0][0]=BonusFactory({axes:[0,0],bonus:3,mutation,x:16,y:16})
+    confirmBonusCollection(f.state,{...dto,b:3,mutation},'room',f.seen)
+    expect(p.hold).toBe(false)
+    expect(p.holdMutation).toBeNull()
+    expect(p.pibuwr.capacity).toBe(1)
+  }
 })

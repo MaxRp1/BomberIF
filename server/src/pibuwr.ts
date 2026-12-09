@@ -60,7 +60,7 @@ function schedule(round:Round,roomId:string,fn:()=>void,ms:number){
 }
 function validOwner(io:Server,socket:Socket,roomId:string){
   return socket.connected&&socket.rooms.has(roomId)&&socket.data.roomId===roomId&&
-    socket.data.spriteId===PIBUWR_SPRITE_ID&&socket.data.alive===true&&
+    socket.data.spriteId===PIBUWR_SPRITE_ID&&socket.data.alive===true&&Number.isInteger(socket.data.index)&&
     socket.data.backtrackRoundReady===true&&io.sockets.adapter.rooms.get(roomId)?.has(socket.id)
 }
 
@@ -85,7 +85,8 @@ export function onPibuwrAttack(io:Server,socket:Socket,dto:PibuwrRequestDTO){
   const x=socket.data.playerX,y=socket.data.playerY
   const origin:WaveAxes=[Math.floor(y/TILE_SIZE),Math.floor((x-1)/TILE_SIZE-.5)]
   const terrain=fieldTerrain(roomId)
-  if(!Number.isFinite(x)||!Number.isFinite(y)||terrain?.[origin[0]]?.[origin[1]]===undefined)
+  const originCell=terrain?.[origin[0]]?.[origin[1]]
+  if(!Number.isFinite(x)||!Number.isFinite(y)||originCell===undefined||originCell?.t==='I'||originCell?.t==='D')
     return reject('blocked')
   const recovery=consumeCharge(g.capacity,g.recoveries,now)
   if(!recovery)return reject('charging')

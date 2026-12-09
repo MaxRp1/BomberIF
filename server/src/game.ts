@@ -23,6 +23,7 @@ function isStunned(socket: Socket) {
 export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   if (!dto || isStunned(socket) || pibuwrPreparing(socket)) return
   if ((dto.m!==0&&dto.m!==1)||(dto.h!==0&&dto.h!==1)||!['U','D','L','R'].includes(dto.s)) return
+  if(socket.data.spriteId===PIBUWR_SPRITE_ID&&dto.h!==0)return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return
   if (!backtrackingMoveEpochAllowed(socket,dto.q) || socket.data.backtrackPending) return
@@ -57,6 +58,7 @@ export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
 }
 
 export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
+  if(pibuwrPreparing(socket))return
   const roomId = socket.data.roomId
   if (!dto || typeof dto.i !== 'string' || !dto.i || !['U','D','L','R'].includes(dto.s)) return
   if (!roomId || !socket.connected || !socket.rooms.has(roomId)) return

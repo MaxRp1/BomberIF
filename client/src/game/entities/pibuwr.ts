@@ -116,11 +116,14 @@ function addWaveVisual(state:GameState,dto:PibuwrStepDTO){
 // mantêm o modelo atual: cada navegador avalia sua vítima e bombas locais.
 export function applyPibuwrStep(state:GameState,dto:PibuwrStepDTO,seen:Set<string>):boolean{
   const key=dto.id+':'+dto.step
-  if(seen.has(key)||!Array.isArray(dto.a)||dto.a.length!==2||
+  if(seen.has(key)||seen.has(dto.id+':blocked')||!Array.isArray(dto.a)||dto.a.length!==2||
     !dto.a.every(Number.isInteger)||!['U','D','L','R'].includes(dto.s))return false
   const [r,c]=dto.a,cell=state.blocks.blocks[r]?.[c]
   if(cell===undefined||!state.players.players[dto.p]?.pibuwr)return false
   seen.add(key)
+  // A morte súbita ainda cria paredes localmente no jogo legado.
+  // Nunca causar dano através de uma parede I já presente neste canvas.
+  if(cell?.t==='I'){seen.add(dto.id+':blocked');return false}
   addWaveVisual(state,dto)
   if(dto.destroyedRevision!==undefined){
     if(cell?.t==='D'&&(cell.flexVersion??0)===dto.destroyedRevision)state.blocks.destroyBlock(dto.a)
@@ -163,7 +166,7 @@ export function drawPibuwrHud(ctx:CanvasRenderingContext2D,player:Player|undefin
   const reach=effectiveBombReach({baseReach:player.bombReach,virusUntil:player.linearVirusUntil},now)
   const status=pibuwrLocked(g)?'PREPARANDO':now<g.noticeUntil?g.notice:count===0?'RECARGA':'PRONTO'
   ctx.save();ctx.font='bold 7px monospace';ctx.textBaseline='top'
-  ctx.fillStyle='#22172b';ctx.fillRect(16,2,112,12)
-  ctx.fillStyle='#efcbff';ctx.fillText('D '+count+'/'+g.capacity+' A '+reach+' '+status,18,4)
+  ctx.fillStyle='#22172b';ctx.fillRect(16,194,208,12)
+  ctx.fillStyle='#efcbff';ctx.fillText('CARGAS '+count+'/'+g.capacity+' RAIO '+reach+' '+status,18,196)
   ctx.restore()
 }

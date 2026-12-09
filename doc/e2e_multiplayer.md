@@ -27,6 +27,8 @@ O comando de build grava em `e2e/.build`. Recompile depois de mudanças em clien
 
 | Pibuwr | Seleciona o guitarrista, toca para a direita, coleta a Função Linear e ataca após a recarga. | Dois navegadores recebem preparação, liberação e passos, veem o mesmo bônus desaparecer, confirmam raio 3 e não recebem criação de bomba. |
 
+| Léo | Ativa Guia Anônima, coloca bomba ou espera expirar. | Próprio navegador desenha alpha 0,35; adversário não desenha o sprite; retorno antes de PB e cooldown bloqueado; expiração natural. |
+
 Cada jogador tem processo Chromium, contexto, armazenamento e conexão próprios. O teste preenche as preferências normais de nick, voz e tela cheia antes da navegação. Os testes usam controles reais do lobby e teclado. A instrumentação no navegador observa os comandos de desenho do Canvas e os frames WebSocket recebidos. A suíte pressupõe upgrade para WebSocket nos testes de partida. Não mede RTT nem valida todos os transportes, personagens ou mapas.
 
 O cenário de carregamento retém o áudio da arena de um convidado até observar apenas um ready. O botão de habilidade do anfitrião deve permanecer desabilitado e só deve habilitar após a liberação do recurso. Um terceiro navegador continua sozinho em outra sala.

@@ -188,6 +188,7 @@ export function registerDeparture(io: Server, socket: Socket): boolean {
 
   // Uma desconexão após a morte não anula a vitória legítima dos vivos.
   if (!round || !round.alive.delete(socket.id)) return false
+  resetLeo(socket)
 
   round.scoreEnabled = false
 

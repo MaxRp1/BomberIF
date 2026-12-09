@@ -1,4 +1,5 @@
 import { VICTOR_SPRITE_ID } from '#/victor'
+import { movementSendMode, MovementState } from '#/network'
 import { ADRIANA_SPRITE_ID, rotationActive } from '#/adriana'
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
 import { BACKTRACK_EFFECT_MS, VALKENEDY_SPRITE_ID } from '#/backtracking'
@@ -18,7 +19,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
+import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitMovementSnapshot, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -94,6 +95,8 @@ export interface Player {
   kickStunStartedAt : number
   skillReadyAt      : number
   lastSkillRequestAt: number
+  lastMovementSentAt : number
+  lastMovementSent   : MovementState|null
   hold              : boolean
   holding           : 0|1
   isSpaceHeld       : boolean
@@ -246,6 +249,8 @@ export function PlayerFactory (props:PlayerProps) : Player {
     kickStunStartedAt: 0,
     skillReadyAt: 0,
     lastSkillRequestAt: 0,
+    lastMovementSentAt: -Infinity,
+    lastMovementSent: null,
     firewallMode: null,
     firewallUntil: 0,
     invulnerableUntil: 0,
@@ -440,6 +445,7 @@ function removeGamepadSupport (this:Player, state:GameState) {
 // Isso evita andar sozinho quando a inversão acaba durante um pressionamento.
 function refreshMovement (this:Player) {
   const previousMoving = this.moving
+  const previousSide = this.side
   const now = Date.now()
   const active = this.active && now >= this.stunnedUntil && !this.backtrackPending
   const inverted = graphControlsInverted(this, now)
@@ -458,8 +464,10 @@ function refreshMovement (this:Player) {
   this.moving = movement.moving
   if (movement.side) this.side = movement.side
 
-  if (this.myself && previousMoving && !this.moving) {
-    emitMove({ h:this.holding, m:0, p:this.index, s:this.side, x:this.x, y:this.y, v:this.speedMultiplier })
+  if(this.myself) {
+    if(previousMoving&&!this.moving) sendPlayerPosition(this,true)
+    else if(this.moving&&(!previousMoving||previousSide!==this.side))
+      this.lastMovementSent=null // próxima amostra é transição confiável
   }
 }
 
@@ -540,15 +548,23 @@ function moveTick (
 
   state.blocks.tick(state)
 
-  emitMove({
-    h:this.holding,
-    m:this.moving,
-    p:this.index,
-    s:this.side,
-    x:this.x,
-    y:this.y,
-    v:this.speedMultiplier
-  })
+  sendPlayerPosition(this)
+}
+
+// Controle de tráfego separado do tick de física. A amostra contém as
+// coordenadas finais após colisão; ações que dependem da posição forçam
+// envio confiável, independentemente dos 50 ms do movimento contínuo.
+function sendPlayerPosition(player:Player,forceReliable=false) {
+  const now=performance.now()
+  const dto:MoveDTO={h:player.holding,m:player.moving,p:player.index,
+    s:player.side,x:player.x,y:player.y,v:player.speedMultiplier}
+  const mode=forceReliable?'reliable':
+    movementSendMode(now,player.lastMovementSentAt,player.lastMovementSent,dto)
+  if(mode==='none')return
+  if(mode==='reliable')emitMove(dto)
+  else emitMovementSnapshot(dto)
+  player.lastMovementSentAt=now
+  player.lastMovementSent={h:dto.h,m:dto.m,s:dto.s}
 }
 
 function moveDown (this:Player) {
@@ -746,6 +762,7 @@ function useCharacterSkill(this:Player,state?:GameState) {
   this.backtrackNotice='BUSCANDO ROTA'
   this.backtrackNoticeUntil=now+2500
   this.refreshMovement()
+  sendPlayerPosition(this,true)
   emitBacktrackRequest()
 }
 
@@ -804,6 +821,7 @@ function useFlexSkill(this:Player,state?:GameState) {
   this.flexRequestedAt=now
   this.flexNotice='EDITANDO TERRENO'
   this.flexNoticeUntil=now+1800
+  sendPlayerPosition(this,true)
   emitFlexEditRequest(target.mode)
 }
 
@@ -870,6 +888,7 @@ function useStunSkill (this:Player) {
   if (now - this.lastSkillRequestAt < 250) return
 
   this.lastSkillRequestAt = now
+  sendPlayerPosition(this,true)
   emitStunFire({ s: this.side })
 }
 
@@ -921,6 +940,7 @@ function placeBomb (this:Player, state:GameState) {
     }, Date.now())
   })
   state.blocks.putBomb(bomb)
+  sendPlayerPosition(this,true)
   emitPlaceBomb({
     a: axes,
     i: bomb.id,
@@ -947,6 +967,7 @@ function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
 
   this.holding = 1
   this.bombId = bomb.id
+  sendPlayerPosition(this,true)
   emitHoldBomb({i:bomb.id, p:this.index, mutation:this.holdMutation ?? undefined})
   bomb.setHolding(this.index, state)
   return true
@@ -984,6 +1005,7 @@ function flingBomb (this:Player, state:GameState) {
   if (!bomb?.armed || !bomb.holding) return
   // A penalidade altera o raio desta bomba, sem apagar o alcance-base.
   bomb.reach = reachAfterFling(this.holdMutation, bomb.reach)
+  sendPlayerPosition(this,true)
   emitFlingBomb({i:bomb.id,p:this.index,s:this.side,x:this.x,y:this.y-9,r:bomb.reach})
   bomb.startFling(this.side)
 }

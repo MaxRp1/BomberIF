@@ -7,6 +7,7 @@ import { onBacktrackCancel, onBacktrackConfirm, onBacktrackRequest } from '~/bac
 import { onJoseliceCleanse } from '~/joselice'
 import { onFlexBlockDestroyed, onFlexEdit } from '~/flex'
 import { onRianBombResolved, onRianGarbageCollect } from '~/rian'
+import { onPibuwrAttack } from '~/pibuwr'
 
 export default function ioListener (io:Server) {
 
@@ -42,6 +43,7 @@ export default function ioListener (io:Server) {
 
     socket.on('mv', dto => onMove(io, socket, dto))
     socket.on('pb', dto => onPlaceBomb(io, socket, dto))
+    socket.on('pibuwr_attack_request',dto=>onPibuwrAttack(io,socket,dto))
     socket.on('mb', dto => onMoveBomb(io, socket, dto))
     socket.on('kick_impact', dto => onKickImpact(io, socket, dto))
     socket.on('hb', dto => onHoldBomb(io, socket, dto))

@@ -13,13 +13,15 @@ import { cachePositivePickup } from '#/adrianoCache'
 import { registerRianBomb } from '~/rian'
 import type { AdrianoCacheShareDTO, BonusCollectedDTO } from '#/dto'
 import { isVolatileMovement } from '#/network'
+import { PIBUWR_SPRITE_ID } from '#/pibuwr'
+import { pibuwrPreparing,updatePibuwrPickup } from '~/pibuwr'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
 }
 
 export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
-  if (!dto || isStunned(socket)) return
+  if (!dto || isStunned(socket) || pibuwrPreparing(socket)) return
   if ((dto.m!==0&&dto.m!==1)||(dto.h!==0&&dto.h!==1)||!['U','D','L','R'].includes(dto.s)) return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return
@@ -38,6 +40,8 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 }
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
+  // Pibuwr nunca registra bombas próprias, inclusive por pedido forjado.
+  if(socket.data.spriteId===PIBUWR_SPRITE_ID)return
   if (isStunned(socket)) {
     if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID) && typeof dto?.i==='string')
       socket.emit('rian_bomb_reject',{id:dto.i})
@@ -97,7 +101,7 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 }
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
-  if (isStunned(socket)) return
+  if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
   socket.data.backtrackHolding=true
   // Bombas podem detonar enquanto são carregadas, sem evento de liberação.
   // Limite de segurança evita bloquear a habilidade para sempre.
@@ -107,7 +111,7 @@ export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
 }
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
-  if (isStunned(socket)) return
+  if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
   socket.data.backtrackHolding=false
   socket.data.backtrackHoldingUntil=0
   dto.p = socket.data.index
@@ -120,6 +124,8 @@ export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
   // ainda presente no mapa, e próximo do próprio jogador que solicitou.
   const picked=onFlexBonusPicked(socket,dto.a,dto.revision)
   if(!picked)return
+  // Upgrades do ataque alternativo são derivados da coleta exclusiva.
+  updatePibuwrPickup(socket,picked.bonus.b,picked.bonus.mutation)
   const roomId=socket.data.roomId
   const confirmation:BonusCollectedDTO={
     roomId,a:dto.a,p:socket.data.index,sequence:picked.sequence,

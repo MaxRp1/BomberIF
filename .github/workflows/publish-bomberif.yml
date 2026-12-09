@@ -1,6 +1,8 @@
 name: Publicar BomberIF
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -15,7 +17,7 @@ on:
         default: false
 
 concurrency:
-  group: bomberif-production
+  group: ${{ github.event_name == 'pull_request' && format('bomberif-pr-{0}', github.event.pull_request.number) || 'bomberif-production' }}
   cancel-in-progress: false
 
 permissions:
@@ -24,7 +26,7 @@ permissions:
 jobs:
   validate:
     name: Testar e compilar
-    if: github.repository == 'MaxRp1/BomberIF' && github.ref == 'refs/heads/main'
+    if: github.repository == 'MaxRp1/BomberIF' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
@@ -53,11 +55,9 @@ jobs:
       - name: Instalar dependências do servidor
         working-directory: server
         run: |
-          if [[ -f yarn.lock ]]; then
-            yarn install --frozen-lockfile --non-interactive
-          else
-            yarn install --non-interactive
-          fi
+          test -s yarn.lock
+          yarn install --frozen-lockfile --non-interactive
+          git diff --exit-code -- yarn.lock
       - name: Typecheck, todas as suítes e build do servidor
         working-directory: server
         run: |
@@ -71,11 +71,9 @@ jobs:
       - name: Instalar dependências do cliente
         working-directory: client
         run: |
-          if [[ -f yarn.lock ]]; then
-            yarn install --frozen-lockfile --non-interactive
-          else
-            yarn install --non-interactive
-          fi
+          test -s yarn.lock
+          yarn install --frozen-lockfile --non-interactive
+          git diff --exit-code -- yarn.lock
       - name: Testar cliente
         working-directory: client
         env:
@@ -105,7 +103,7 @@ jobs:
           echo "path=$bundle" >> "$GITHUB_OUTPUT"
           echo "Build validado: $bundle" >> "$GITHUB_STEP_SUMMARY"
       - name: Preparar artefato do GitHub Pages
-        if: inputs.publish
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: client/build
@@ -113,7 +111,7 @@ jobs:
 
   publish:
     name: Publicar Fly.io e GitHub Pages
-    if: inputs.publish && inputs.confirm_idle && github.repository == 'MaxRp1/BomberIF' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.confirm_idle && github.repository == 'MaxRp1/BomberIF' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 35

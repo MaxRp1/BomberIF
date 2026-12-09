@@ -1,3 +1,7 @@
+## Integração da reprodutibilidade, otimização de rede e correção do Flex (09/12/2026)
+
+- PR #28 integrado por autorização do responsável (`f2eb78f`); PR #29 atualizado com a main preservando os lockfiles e os blobs de código previamente testados. Sobreposições de README e documentação técnica conciliadas sem remover conteúdo. CI combinado [48311966380](https://github.com/MaxRp1/BomberIF/actions/runs/48311966380) aprovado: 267 testes servidor, 39 cliente, 306/306, typecheck e builds aprovados, avisos não bloqueantes; job de publicação ignorado. PR #29 integrado (`ea7dd89`), incluindo correção do Flex validada localmente pelo responsável. A publicação permanece manual; nenhuma medição de RTT ou teste coletivo completo de 2–4 jogadores confirmado. PR #11 histórico substituído pelo #29.
+
 ## Reprodutibilidade das dependências e CI de PR (09/12/2026 — implementação validada na branch)
 
 - Identificado que client/.gitignore e server/.gitignore ignoravam *.lock; exceptions !/yarn.lock permitem versionar os lockfiles de ambos. Dockerfile passa a copiar server/package.json e server/yarn.lock e exige Yarn 1.22.22 com --frozen-lockfile. Pipeline exige arquivos não vazios e valida que não foram modificados na instalação; adiciona validação automática de pull requests para main, sem deploy, secrets ou escrita de conteúdo. Publicação continua exclusivamente workflow_dispatch na main, com confirmações anteriores.

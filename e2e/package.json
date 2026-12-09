@@ -1,0 +1,11 @@
+{
+  "name": "bomberif-e2e",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "build:client": "cd ../client && CI=false PUBLIC_URL=/BomberIF REACT_APP_SERVER_URL=http://127.0.0.1:3000 BUILD_PATH=../e2e/.build yarn build"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2"
+  }
+}

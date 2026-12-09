@@ -36,6 +36,7 @@ import { drawFlexEdits } from '~/game/util/flex'
 import { discardArmedBombs, drawRianGarbage } from '~/game/util/rianGarbage'
 import { applyAdrianoCache, CACHE_FLASH_DURATION_MS, drawAdrianoCache } from '~/game/util/adrianoCache'
 import { RankingPanel, RankingToggle } from './rankingStyle'
+import NetworkLatency from './networkLatency'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
 import LabIntro from '~/game/components/labIntro'
@@ -909,6 +910,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       <span className="ranking-subtitle">
         Vitórias nesta sessão
       </span>
+      <NetworkLatency/>
     </div>
 
     <span className="ranking-count">

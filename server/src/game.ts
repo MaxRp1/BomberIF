@@ -12,6 +12,7 @@ import { onFlexBombPlaced, onFlexBonusPicked } from '~/flex'
 import { cachePositivePickup } from '#/adrianoCache'
 import { registerRianBomb } from '~/rian'
 import type { AdrianoCacheShareDTO, BonusCollectedDTO } from '#/dto'
+import { isVolatileMovement } from '#/network'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
@@ -19,6 +20,7 @@ function isStunned(socket: Socket) {
 
 export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   if (!dto || isStunned(socket)) return
+  if ((dto.m!==0&&dto.m!==1)||(dto.h!==0&&dto.h!==1)||!['U','D','L','R'].includes(dto.s)) return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return
   if (!backtrackingMoveEpochAllowed(socket,dto.q) || socket.data.backtrackPending) return
@@ -28,7 +30,11 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   socket.data.playerY = dto.y
   if (dto.s==='U'||dto.s==='D'||dto.s==='L'||dto.s==='R') socket.data.flexFacing=dto.s
   dto.p = socket.data.index
-  io.to(socket.data.roomId).emit('mv', dto)
+  // Preserva a confiabilidade dos clientes legados e dos eventos críticos.
+  // Somente snapshots marcados e com m=1 são descartáveis.
+  const room=io.to(socket.data.roomId)
+  if(isVolatileMovement(dto))room.volatile.emit('mv',dto)
+  else room.emit('mv',dto)
 }
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {

@@ -84,7 +84,7 @@ async function character(page, name) {
   await dialog.getByRole('button', { name: new RegExp(name) }).click()
   await dialog.getByRole('button', { name: 'Confirmar escolha' }).click()
 }
-async function start(group) {
+async function selectArena(group) {
   for (const { page } of group) await page.getByRole('button', { name: /MARCAR PRONTO/ }).click()
   const host = group[0].page
   await host.getByRole('button', { name: 'REFEITÓRIO' }).click()
@@ -93,6 +93,9 @@ async function start(group) {
     await expect(page.getByRole('button', { name: 'CONFIRMAR MAPA' })).toHaveCount(0)
   }
   await host.getByRole('button', { name: 'CONFIRMAR MAPA' }).click()
+}
+async function start(group) {
+  await selectArena(group)
   await Promise.all(group.map(async ({ page, events }) => {
     await expect(page.locator('canvas[width="240"][height="208"]')).toBeVisible()
     await expect.poll(() => events.filter(e => e.name === 'ready').length).toBe(group.length)
@@ -103,4 +106,4 @@ function sprite(page, prefix, x, y) {
     s.src.startsWith(prefix) && (x === null || s.x === x) && (y === null || s.y === y)
   ), [prefix, x ?? null, y ?? null])
 }
-module.exports = { test, expect, character, start, sprite }
+module.exports = { test, expect, character, start, selectArena, sprite }

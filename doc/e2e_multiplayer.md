@@ -27,6 +27,8 @@ O comando de build grava em `e2e/.build`. Recompile depois de mudanças em clien
 
 Cada jogador tem processo Chromium, contexto, armazenamento e conexão próprios. O teste preenche as preferências normais de nick, voz e tela cheia antes da navegação. Os testes usam controles reais do lobby e teclado. A instrumentação no navegador observa os comandos de desenho do Canvas e os frames WebSocket recebidos. A suíte pressupõe upgrade para WebSocket nos testes de partida. Não mede RTT nem valida todos os transportes, personagens ou mapas.
 
+O cenário de carregamento retém o áudio da arena de um convidado até observar apenas um ready. O botão de habilidade do anfitrião deve permanecer desabilitado e só deve habilitar após a liberação do recurso. Um terceiro navegador continua sozinho em outra sala.
+
 ## Isolamento e diagnóstico
 
 O Playwright inicia um processo Node exclusivamente em 127.0.0.1:3000 e recusa reutilizar um serviço em execução. O processo serve o bundle estático, a rota real de contagem e os listeners reais de Socket.IO. Apenas o lançador em e2e substitui a aleatoriedade durante a chamada síncrona da fábrica de rodada e a restaura em finally. Com dois personagens escolhidos, semente 1 e Refeitório, o bloco [0,2] contém o bônus 2. Se a geração mudar, confira primeiro esse contrato. A revisão do protocolo ou da arte também pode exigir atualização das sondas. Os módulos de produção não importam a suíte.

@@ -1,4 +1,4 @@
-const { test, expect, character, start, sprite } = require('./players')
+const { test, expect, character, start, selectArena, sprite } = require('./players')
 
 test('quatro jogadores, cancelamento de pronto e transferência do ADM', async ({ players }) => {
   const host = await players('Gabi')
@@ -60,4 +60,31 @@ test('movimento remoto, explosão, vida de Frank e coleta única nos dois client
     expect(events.filter(e => e.name === 'nb')).toEqual([pickup])
     expect(events.filter(e => e.name === 'frank_life_used')).toHaveLength(1)
   }
+})
+
+test('a rodada espera o último carregamento e preserva o lobby de outra sala', async ({ players }) => {
+  const host = await players('Gabi')
+  const guest = await players('Bruna', host.code)
+  const outsider = await players('Allana')
+  expect(outsider.code).not.toBe(host.code)
+  await character(host.page, 'Mamedes')
+  let audioRequested = false
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await guest.page.route('**/sound/stages/*.mp3', async route => {
+    audioRequested = true
+    await gate
+    await route.continue()
+  })
+  const skill = host.page.getByRole('button', { name: 'Disparar raio de stun do Mamedes' })
+  try {
+    await selectArena([host, guest])
+    await expect.poll(() => audioRequested).toBe(true)
+    await expect.poll(() => host.events.filter(e => e.name === 'ready').length).toBe(1)
+    await expect(skill).toBeDisabled()
+    await expect(outsider.page.getByText(/ADM DA SALA · 1\/4/)).toBeVisible()
+  } finally { release() }
+  await expect(skill).toBeEnabled()
+  await expect.poll(() => guest.events.filter(e => e.name === 'ready').length).toBe(2)
+  expect(outsider.events).toEqual([])
 })

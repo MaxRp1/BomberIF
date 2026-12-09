@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app/server
-COPY server/package.json ./
-RUN yarn install --non-interactive --production=false
+COPY server/package.json server/yarn.lock ./
+RUN test "$(yarn --version)" = "1.22.22" && yarn install --frozen-lockfile --non-interactive --production=false
 COPY server/ ./
 COPY shared/ ../shared/
 RUN yarn typecheck && yarn build

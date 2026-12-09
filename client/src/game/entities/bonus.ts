@@ -119,7 +119,9 @@ function BombBonus (props:BonusProps) : BonusEffect {
     x    : props.x,
     y    : props.y,
     collect: (state:GameState) => {
-      state.players.myself!.bombs++
+      const player=state.players.myself!
+      if(player.pibuwr)player.pibuwr.capacity++
+      player.bombs++
     },
     render: (context:CanvasRenderingContext2D) => {
       context.drawImage(Assets.bombSprite, 0, 0, TILE_SIZE, TILE_SIZE, bomb.x, bomb.y, TILE_SIZE, TILE_SIZE)
@@ -172,6 +174,7 @@ function HoldBonus (props:BonusProps) : BonusEffect {
     y    : props.y,
     collect: (state:GameState) => {
       const player = state.players.myself!
+      if(player.pibuwr)return // Troca de Dados nunca altera o guitarrista, inclusive mutações.
       player.hold = true
       // Uma nova coleta de Troca de Dados restabelece seu próprio buff
       // de velocidade caso o vírus Download Limitado o tenha apagado.

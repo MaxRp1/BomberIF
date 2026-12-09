@@ -1,4 +1,6 @@
 import { VICTOR_SPRITE_ID } from '#/victor'
+import { PIBUWR_SPRITE_ID } from '#/pibuwr'
+import { PibuwrClient,newPibuwrClient,pibuwrLocked,tickPibuwr,drawPibuwrPose } from './pibuwr'
 import { movementSendMode, MovementState } from '#/network'
 import { ADRIANA_SPRITE_ID, rotationActive } from '#/adriana'
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
@@ -57,6 +59,7 @@ export interface Player {
   isAdriano         : boolean
   isRian            : boolean
   isAdriana         : boolean
+  pibuwr            : PibuwrClient|null
   adrianaRotationUntil : number
   adrianaPending    : boolean
   adrianaRequestedAt : number
@@ -211,6 +214,7 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isAdriano: props.sprite === ADRIANO_SPRITE_ID,
     isRian: props.sprite === RIAN_SPRITE_ID,
     isAdriana: props.sprite === ADRIANA_SPRITE_ID,
+    pibuwr: props.sprite === PIBUWR_SPRITE_ID ? newPibuwrClient() : null,
     adrianaRotationUntil:0,
     adrianaPending:false,
     adrianaRequestedAt:0,
@@ -447,7 +451,7 @@ function refreshMovement (this:Player) {
   const previousMoving = this.moving
   const previousSide = this.side
   const now = Date.now()
-  const active = this.active && now >= this.stunnedUntil && !this.backtrackPending
+  const active = this.active && now >= this.stunnedUntil && !this.backtrackPending && !pibuwrLocked(this.pibuwr)
   const inverted = graphControlsInverted(this, now)
   this.lastGraphInverted = inverted
 
@@ -487,6 +491,7 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
+  tickPibuwr(this,socket.connected,now)
   if(this.myself && this.adrianaPending && (!socket.connected||now-this.adrianaRequestedAt>2500)){
     this.adrianaPending=false
     this.adrianaNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO'
@@ -524,7 +529,7 @@ function moveTick (
 
   // Avaliar o repouso em TODOS os quadros, inclusive quando o jogador
   // não anda ou está atordoado, para os 1000 ms do debuff funcionarem.
-  const actuallyMoving = this.active && this.moving !== 0 && now >= this.stunnedUntil
+  const actuallyMoving = this.active && this.moving !== 0 && now >= this.stunnedUntil && !pibuwrLocked(this.pibuwr)
   if (this.myself) {
     this.signalMotion = updateSignalMotion(this.signalMotion, actuallyMoving, now)
   }
@@ -727,6 +732,16 @@ function applySignalBonus (
 
 function handleBomb (this:Player, state:GameState) {
   if (!this.active || Date.now() < this.stunnedUntil) return
+  if(this.pibuwr){
+    const g=this.pibuwr,now=Date.now()
+    if(!this.myself||!state.roomId||!socket.connected||pibuwrLocked(g)||this.bombs<=0)return
+    // Congela a direção e a posição antes da confirmação do servidor.
+    g.pendingAt=now
+    this.refreshMovement()
+    sendPlayerPosition(this,true)
+    socket.emit('pibuwr_attack_request',{roomId:state.roomId,requestId:++g.requestId,s:this.side})
+    return
+  }
   if (this.hold) {
     if (this.holding) {
       this.flingBomb(state)
@@ -923,7 +938,7 @@ function applyStun (
 }
 
 function placeBomb (this:Player, state:GameState) {
-  if (!this.bombs) return
+  if (this.pibuwr || !this.bombs) return
   const axes = this.getAxes()
   const block = state.blocks.getBlock(axes)
   if (block) return
@@ -958,7 +973,7 @@ function placeBomb (this:Player, state:GameState) {
 }
 
 function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
-  if (!this.myself || !this.hold || this.holding || !bomb.armed ||
+  if (this.pibuwr || !this.myself || !this.hold || this.holding || !bomb.armed ||
       bomb.holding || bomb.moving || bomb.flinging) return false
   if(bomb.player?.spriteId===VICTOR_SPRITE_ID&&!bomb.rotationConfirmed)return false
   if (!canPickUpBomb(this.holdMutation, this.index, bomb.ownerIndex)) return false
@@ -974,6 +989,7 @@ function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
 }
 
 function holdBomb (this:Player, state:GameState) {
+  if(this.pibuwr)return
   if (this.holdMutation === 'buff') {
     for (const entity of state.entities.entities.values()) {
       const bomb = entity as Partial<Bomb>
@@ -998,6 +1014,7 @@ function holdBomb (this:Player, state:GameState) {
 }
 
 function flingBomb (this:Player, state:GameState) {
+  if(this.pibuwr)return
   const bomb = state.entities.get(this.bombId) as Bomb | undefined
   this.holding = 0
   this.bombId = ''
@@ -1051,6 +1068,7 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.heldMoveKeys.clear()
   this.gamepadDirection = null
   this.backtrackPending=false
+  if(this.pibuwr){this.pibuwr.pendingAt=null;this.pibuwr.prepareId=null;this.pibuwr.poseUntil=0}
   this.adrianaPending=false
   this.adrianaRotationUntil=0
   this.adrianaNotice=''
@@ -1130,7 +1148,8 @@ function render (this:Player, context:CanvasRenderingContext2D) {
     Date.now() < this.invulnerableUntil &&
     Math.floor(Date.now() / 100) % 2 === 0
   ) return
-  if (this.side === 'D') {
+  if (drawPibuwrPose(this,context)) { /* pose independente de bombas */ }
+  else if (this.side === 'D') {
     if (this.holding) {
       if (this.moving) {
         const { sx, sy } = animate(this, PLAYER_DH)

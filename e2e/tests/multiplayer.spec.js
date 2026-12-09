@@ -1,0 +1,63 @@
+const { test, expect, character, start, sprite } = require('./players')
+
+test('quatro jogadores, cancelamento de pronto e transferência do ADM', async ({ players }) => {
+  const host = await players('Gabi')
+  const guests = []
+  for (const nick of ['Bruna', 'Joao', 'Allana']) guests.push(await players(nick, host.code))
+  const group = [host, ...guests]
+  for (const { page } of group) await expect(page.getByText(/4\/4 NA SALA/)).toBeVisible()
+  for (const { page } of group.slice(0, 3)) await page.getByRole('button', { name: /MARCAR PRONTO/ }).click()
+  await expect(host.page.getByRole('status').filter({ hasText: 'Aguardando 1 jogador' })).toBeVisible()
+  await expect(host.page.getByRole('dialog')).toHaveCount(0)
+  await guests[2].page.getByRole('button', { name: /MARCAR PRONTO/ }).click()
+  await guests[2].page.getByRole('button', { name: 'VOLTAR' }).click()
+  for (const { page } of group) await expect(page.getByText('3/4 PRONTOS')).toBeVisible()
+  await host.page.close()
+  await expect(guests[0].page.getByText(/ADM DA SALA · 3\/4/)).toBeVisible()
+  for (const { page } of guests.slice(1)) await expect(page.getByText(/SEU JOGADOR · 3\/4/)).toBeVisible()
+})
+
+test('quatro arenas desenham a mesma bomba e aplicam o Garbage Collector de Rian', async ({ players }) => {
+  const host = await players('Gabi')
+  const group = [host]
+  for (const nick of ['Bruna', 'Joao', 'Allana']) group.push(await players(nick, host.code))
+  await character(group[1].page, 'Rian')
+  await character(host.page, 'Mamedes')
+  await start(group)
+  await host.page.keyboard.press('Space')
+  await Promise.all(group.map(({ page }) => expect.poll(() => sprite(page, 'bombs/', 16, 16)).toBe(true)))
+  await group[1].page.keyboard.press('e')
+  for (const { page, events } of group) {
+    await expect.poll(() => events.find(e => e.name === 'rian_gc_apply')?.data.bombIds)
+      .toEqual([host.events.find(e => e.name === 'pb').data.i])
+    await expect.poll(() => sprite(page, 'bombs/', 16, 16)).toBe(false)
+  }
+})
+
+test('movimento remoto, explosão, vida de Frank e coleta única nos dois clientes', async ({ players }) => {
+  const frank = await players('Gabi')
+  const guest = await players('Bruna', frank.code)
+  await character(frank.page, 'Frank')
+  await character(guest.page, 'Mamedes')
+  await start([frank, guest])
+  await frank.page.keyboard.down('d')
+  try {
+    await expect.poll(() => guest.page.evaluate(() =>
+      window.arenaFrame.find(s => s.src === 'chars/10.png')?.x ?? 0)).toBeGreaterThanOrEqual(32)
+  } finally { await frank.page.keyboard.up('d') }
+  await frank.page.keyboard.press('Space')
+  for (const { page } of [frank, guest]) {
+    await expect.poll(() => sprite(page, 'bonus/', 48, 16)).toBe(true)
+  }
+  await frank.page.keyboard.down('d')
+  try {
+    await expect.poll(() => frank.events.filter(e => e.name === 'nb').length).toBe(1)
+  } finally { await frank.page.keyboard.up('d') }
+  const pickup = frank.events.find(e => e.name === 'nb')
+  expect(pickup.data).toMatchObject({ a: [0, 2], b: 2, p: 0 })
+  for (const { page, events } of [frank, guest]) {
+    await expect.poll(() => sprite(page, 'bonus/', 48, 16)).toBe(false)
+    expect(events.filter(e => e.name === 'nb')).toEqual([pickup])
+    expect(events.filter(e => e.name === 'frank_life_used')).toHaveLength(1)
+  }
+})

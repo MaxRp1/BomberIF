@@ -1,3 +1,5 @@
+import { revealLeo } from '~/leo'
+import { LEO_SPRITE_ID } from '#/leo'
 import { VICTOR_SPRITE_ID, stampVictorFuse } from '#/victor'
 import { stampAdrianaBomb } from '~/adriana'
 import { ADRIANA_SPRITE_ID } from '#/adriana'
@@ -44,12 +46,13 @@ export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
   // Pibuwr nunca registra bombas próprias, inclusive por pedido forjado.
   if(socket.data.spriteId===PIBUWR_SPRITE_ID)return
   if (isStunned(socket)) {
-    if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID) && typeof dto?.i==='string')
+    if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID||socket.data.spriteId===LEO_SPRITE_ID) && typeof dto?.i==='string')
       socket.emit('rian_bomb_reject',{id:dto.i})
     return
   }
   if (!dto || !Array.isArray(dto.a)) return
   if (!registerRianBomb(socket,dto)) return
+  revealLeo(io,socket,'bomb')
   stampAdrianaBomb(socket,dto)
   stampVictorFuse(dto,socket.data.spriteId)
   onFlexBombPlaced(socket,dto.i,dto.a,dto.victorFuseMs)
@@ -81,6 +84,7 @@ export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
       socket.data.stunnedUntil ?? 0,
       Date.now() + KICK_VIRUS_STUN_MS
     )
+    revealLeo(io,socket,'stun')
     const stun:KickStunDTO = {p:socket.data.index}
     io.to(roomId).emit('kick_stun', stun)
   }
@@ -104,6 +108,8 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
   if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
+  if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
+  revealLeo(io,socket,'hold')
   socket.data.backtrackHolding=true
   // Bombas podem detonar enquanto são carregadas, sem evento de liberação.
   // Limite de segurança evita bloquear a habilidade para sempre.
@@ -114,6 +120,8 @@ export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
   if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
+  if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
+  revealLeo(io,socket,'fling')
   socket.data.backtrackHolding=false
   socket.data.backtrackHoldingUntil=0
   dto.p = socket.data.index

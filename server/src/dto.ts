@@ -48,6 +48,8 @@ export interface PlayerDTO {
   rianGcReadyAt?: number
   adrianaRotationUntil?: number
   adrianaReadyAt?: number
+  leoActiveUntil?: number
+  leoReadyAt?: number
   stunnedUntil: number
   // Autorizações temporárias do chute buff, privadas do servidor.
   pendingKickImpacts?: Set<string>

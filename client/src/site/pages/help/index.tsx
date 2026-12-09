@@ -18,6 +18,7 @@ export default function HelpPage () {
           <img src={`${process.env.PUBLIC_URL}/images/help/11.png`} />
 
           <p><strong>Personagens jogáveis disponíveis até o momento</strong></p>
+          <p><strong>Léo — Guia Anônima:</strong> fica invisível por até 10 segundos para adversários, sem invulnerabilidade. Colocar, pegar ou arremessar uma bomba ou sofrer stun revela Léo. Recarga de 30 segundos após o fim (E / LB / L1).</p>
           <p><strong>Pibuwr — Distorção:</strong> substitui bombas por ondas sonoras direcionais. Prepare o acorde com Espaço por 0,5s; cada carga retorna em 3s. Bomba Extra aumenta cargas, Função Linear aumenta alcance, e Troca de Dados não tem efeito.</p>
 
           <img src={`${process.env.PUBLIC_URL}/images/help/20.png`} />

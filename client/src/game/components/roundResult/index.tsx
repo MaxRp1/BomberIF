@@ -1,3 +1,4 @@
+import { characterSpritePath } from '#/leo'
 import { useEffect, useRef } from 'react'
 import type { RoundResultDTO } from '#/dto'
 import { PLAYER_D } from '~/game/animations/player'
@@ -38,7 +39,7 @@ function WinnerPortrait({ sprite }: { sprite: number }) {
         27
       )
     }
-    sheet.src = process.env.PUBLIC_URL + '/sprites/chars/' + sprite + '.png'
+    sheet.src = (process.env.PUBLIC_URL??'')+characterSpritePath(sprite)
 
     return () => {
       sheet.onload = null

@@ -1,3 +1,4 @@
+import { revealLeo } from '~/leo'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import { registerDefeat } from '~/ranking'
@@ -82,6 +83,7 @@ function impact(io:Server,roomId:string,round:FieldRound,id:number,step:number,p
       alreadyStunned.add(p.data.index)
       p.data.stunnedUntil=Math.max(p.data.stunnedUntil??0,Date.now()+FIELD_STUN_MS)
       p.data.backtrackPending=null
+      revealLeo(io,p,'stun')
       stunned.push(p.data.index)
     }
   }

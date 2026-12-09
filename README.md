@@ -13,7 +13,7 @@ Este repositório é um fork do projeto original de Vinícius Nogueira Proença,
 
 ## Funcionalidades
 
-- 13 personagens jogáveis nesta branch experimental: os 12 anteriores e Pibuwr (sprite 12), que substitui bombas por ondas sonoras direcionais. Distorção: preparação de 500 ms, propagação de uma casa a cada 100 ms, recuperação independente das cargas em 3 s; power-ups de capacidade/alcance preservados e Troca de Dados sem efeito. Aguardando validação funcional e integração.
+- 14 personagens jogáveis nesta branch experimental: os 12 anteriores e Pibuwr (sprite 12), que substitui bombas por ondas sonoras direcionais. Distorção: preparação de 500 ms, propagação de uma casa a cada 100 ms, recuperação independente das cargas em 3 s; power-ups de capacidade/alcance preservados e Troca de Dados sem efeito. Aguardando validação funcional e integração. Léo (sprite 13): Guia Anônima, até 10 s de invisibilidade, 30 s de recarga após término, cancelada por bomba, carregamento/arremesso ou stun; sem invulnerabilidade.
 - Três arenas: Campo (Chuva de Bolas, Bola Perdida e Prorrogação), Laboratório (mutações de oito power-ups: 50% normal, 25% buff e 25% vírus) e Refeitório (pisos lentos).
 - Introduções explicativas do Campo e do Laboratório.
 - Lobby com seleção de personagens, confirmação coletiva de Pronto e seleção de mapas pelo ADM; opção Aleatório.

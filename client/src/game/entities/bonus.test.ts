@@ -3,6 +3,7 @@ import type { GameState } from '~/game/entities/state'
 import { emitMove, emitNullifyBlock } from '~/services/socket'
 import { playBonusSound } from '~/game/sound/bonus'
 import { BonusFactory, confirmBonusCollection } from './bonus'
+import { BlocksFactory, applyFlexRemoval } from './block'
 
 jest.mock('~/services/socket',()=>({emitMove:jest.fn(),emitNullifyBlock:jest.fn()}))
 jest.mock('~/game/sound/bonus',()=>({playBonusSound:jest.fn()}))
@@ -62,4 +63,52 @@ test('evento de outra sala é ignorado e revisão antiga não remove bloco novo'
   expect(confirmBonusCollection(f.state,dto,'other',f.seen)).toBe(false)
   expect(confirmBonusCollection(f.state,dto,'room',f.seen)).toBe(true)
   expect(cells[0][0]).toBe(newBlock)
+})
+
+
+test('Flex revela power-up com a revisão confirmada e envia coleta válida',()=>{
+  const a=fixture(0),b=fixture(1)
+  for(const f of [a,b]){
+    f.state.blocks=BlocksFactory([[{t:'D',x:16,y:16,b:1}]])
+    expect(applyFlexRemoval(f.state.blocks,[0,0],1)).toBe(true)
+    const item=f.state.blocks.getBlock([0,0])
+    expect(item).toMatchObject({t:'B',bonus:1,revision:1})
+  }
+  const item=a.state.blocks.getBlock([0,0])
+  if(item?.t!=='B')throw new Error('power-up não revelado')
+  item.tick(a.state)
+  expect(emitNullifyBlock).toHaveBeenCalledWith({a:[0,0],revision:1})
+  expect(a.player.bombs).toBe(1)
+  const confirmed={...dto,revision:1}
+  expect(confirmBonusCollection(a.state,confirmed,'room',a.seen)).toBe(true)
+  expect(confirmBonusCollection(b.state,confirmed,'room',b.seen)).toBe(true)
+  expect(a.state.blocks.getBlock([0,0])).toBeNull()
+  expect(b.state.blocks.getBlock([0,0])).toBeNull()
+  expect(a.player.bombs).toBe(2)
+  expect(b.player.bombs).toBe(1)
+  // A repetição da edição não pode ressuscitar o item consumido.
+  expect(applyFlexRemoval(a.state.blocks,[0,0],1)).toBe(false)
+  expect(a.state.blocks.getBlock([0,0])).toBeNull()
+})
+
+test('Flex atualiza a revisão de bônus já revelado por explosão local',()=>{
+  const f=fixture()
+  expect(applyFlexRemoval(f.state.blocks,[0,0],1)).toBe(true)
+  expect(f.cells[0][0]).toBe(f.item)
+  expect(f.item.revision).toBe(1)
+  f.item.tick(f.state)
+  expect(emitNullifyBlock).toHaveBeenCalledWith({a:[0,0],revision:1})
+  expect(applyFlexRemoval(f.state.blocks,[0,0],1)).toBe(false)
+})
+
+test('remoção do Flex preserva tipo de bônus, ignora revisões antigas e remove blocos vazios',()=>{
+  const blocks=BlocksFactory([[{t:'D',x:16,y:16,b:2,mutation:'virus',flexVersion:2},
+    {t:'D',x:32,y:16,flexVersion:3},{t:'I',x:48,y:16}]])
+  expect(applyFlexRemoval(blocks,[0,0],2)).toBe(false)
+  expect(applyFlexRemoval(blocks,[0,0],3)).toBe(true)
+  expect(blocks.getBlock([0,0])).toMatchObject({t:'B',bonus:2,revision:3})
+  expect(applyFlexRemoval(blocks,[0,1],4)).toBe(true)
+  expect(blocks.getBlock([0,1])).toBeNull()
+  expect(applyFlexRemoval(blocks,[0,2],1)).toBe(false)
+  expect(blocks.getBlock([0,2])?.t).toBe('I')
 })

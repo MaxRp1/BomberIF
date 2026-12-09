@@ -203,6 +203,7 @@ export interface MoveDTO {
   y : number // player y position
   v ?: number // modificador total de velocidade, inclusive Grafo, para clientes remotos
   q ?: number // geração de movimento após o Backtracking; descarta pacotes antigos
+  snapshot?: true // somente posição intermediária descartável; transições e ações não usam
 }
 
 export interface NullifyBlockDTO {

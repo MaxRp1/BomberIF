@@ -5,6 +5,7 @@ import { initializeFlexBoard, onFlexBlockDestroyed, onFlexBombPlaced, onFlexBonu
 import type { Server } from 'socket.io'
 import type { Socket } from '../src/extends'
 import type { BlockDTO, GameStateDTO } from '../../shared/dto'
+import { onNullifyBlock } from '../src/game'
 
 function makeState():GameStateDTO {
   const blocks:(BlockDTO|null)[][]=Array.from({length:11},()=>Array(13).fill(null))
@@ -203,4 +204,26 @@ test('estado desatualizado do terreno não consome a habilidade',()=>{
   assert.equal(f.events.at(-1)?.data.reason,'blocked')
   assert.equal(f.socket.data.flexSkillReadyAt,0)
   assert.equal(f.broadcasts.length,0)
+})
+
+
+test('power-up revelado pelo Flex exige a revisão nova e confirma coleta única para a sala',()=>{
+  const f=setup('pickup-revision')
+  onFlexEdit(f.io,f.socket,{expected:'remove'})
+  const revision=f.broadcasts[0].data.revision
+  assert.equal(revision,1)
+  f.socket.data.playerX=65
+  f.socket.data.playerY=57
+  onNullifyBlock(f.io,f.socket,{a:[3,3],revision:0})
+  assert.equal(f.broadcasts.length,1,'revisão antiga não pode consumir o item')
+  f.socket.data.gameStage=0
+  onNullifyBlock(f.io,f.socket,{a:[3,3],revision})
+  assert.deepEqual(f.broadcasts[1],{event:'nb',data:{
+    roomId:f.roomId,a:[3,3],p:0,sequence:1,revision:1,b:2,mutation:undefined
+  }})
+  f.other.data.playerX=65
+  f.other.data.playerY=57
+  const count=f.broadcasts.length
+  onNullifyBlock(f.io,f.other,{a:[3,3],revision})
+  assert.equal(f.broadcasts.length,count,'nenhum outro jogador pode coletar novamente')
 })

@@ -92,6 +92,25 @@ function nullifyBlock (this:Blocks['blocks'], axes:[number,number]) {
   }
 }
 
+// A edição do Flex incrementa a revisão no servidor. O bônus revelado
+// precisa usar a nova revisão, inclusive se uma explosão local já o revelou.
+// Nunca recriar itens consumidos nem substituir terreno de uma revisão posterior.
+export function applyFlexRemoval(blocks:Blocks,axes:[number,number],revision:number):boolean {
+  if(!Number.isSafeInteger(revision)||revision<1)return false
+  const [row,column]=axes
+  const cell=blocks.blocks[row]?.[column]
+  if(cell?.t==='D'&&(cell.flexVersion??0)===revision-1){
+    cell.flexVersion=revision
+    blocks.destroyBlock(axes)
+    return true
+  }
+  if(cell?.t==='B'&&cell.revision===revision-1){
+    cell.revision=revision
+    return true
+  }
+  return false
+}
+
 function putOneBlock (this:Blocks['blocks'], dto:BlockDTO, axes:[number,number]) {
   const block = createBlock({...dto}, axes)
   if (!block) return

@@ -19,6 +19,7 @@ Este repositório é um fork do projeto original de Vinícius Nogueira Proença,
 - Lobby com seleção de personagens, confirmação coletiva de Pronto e seleção de mapas pelo ADM; opção Aleatório.
 - Reação em cadeia de bombas, ranking de vitórias e tela de resultado sincronizada.
 - Interface retrô, controles por teclado e gamepad, correções de sincronização, retorno ao lobby e desconexões.
+- Indicador de RTT e transporte no ranking, com sincronização de posições intermediárias em até 20 Hz (simulação local preservada).
 
 ## Arquitetura e hospedagem
 

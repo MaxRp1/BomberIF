@@ -12,7 +12,7 @@ import { FLEX_SPRITE_ID, flexBlockDTO } from '#/flex'
 import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import { RIAN_SPRITE_ID, RIAN_GC_FLASH_MS } from '#/rian'
 import { AdrianoCacheShareDTO, RianGcApplyDTO, RianGcRejectDTO, RianBombRejectDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
-import { BlocksFactory } from '~/game/entities/block'
+import { BlocksFactory, applyFlexRemoval } from '~/game/entities/block'
 import { confirmBonusCollection } from '~/game/entities/bonus'
 import type { BonusCollectedDTO } from '#/dto'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
@@ -36,6 +36,7 @@ import { drawFlexEdits } from '~/game/util/flex'
 import { discardArmedBombs, drawRianGarbage } from '~/game/util/rianGarbage'
 import { applyAdrianoCache, CACHE_FLASH_DURATION_MS, drawAdrianoCache } from '~/game/util/adrianoCache'
 import { RankingPanel, RankingToggle } from './rankingStyle'
+import NetworkLatency from './networkLatency'
 import { WinsUpdateDTO } from '#/dto'
 import RoundResult from '~/game/components/roundResult'
 import LabIntro from '~/game/components/labIntro'
@@ -539,9 +540,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
        column<0||column>=state.blocks.blocks[row].length)return
     const player=state.players.players[dto.p]
     if(!player?.isFlex||player.spriteId!==FLEX_SPRITE_ID)return
-    const previous=state.blocks.getBlock([row,column])
     if(dto.mode==='remove') {
-      if(previous?.t==='D') state.blocks.destroyBlock([row,column])
+      applyFlexRemoval(state.blocks,[row,column],dto.revision)
     } else if(dto.mode==='place') {
       state.blocks.putBlock(flexBlockDTO(row,column,dto.revision),[row,column])
     } else return
@@ -909,6 +909,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       <span className="ranking-subtitle">
         Vitórias nesta sessão
       </span>
+      <NetworkLatency/>
     </div>
 
     <span className="ranking-count">

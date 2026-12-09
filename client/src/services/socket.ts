@@ -3,7 +3,8 @@ import io from 'socket.io-client'
 import { BacktrackConfirmDTO, CallAnswerDTO, CallOfferDTO, CharacterSelectionDTO, FlingBombDTO, HoldBombDTO, IceCandidateDTO, IhmPickupDTO, JoinRoomDTO, KickImpactDTO, KillDTO, LobbyReadyDTO, MoveDTO, MoveBombDTO, NullifyBlockDTO, PlaceBombDTO, StunFireDTO, StunHitDTO, UserDTO } from '#/dto'
 import { SERVER_URL } from '~/constants'
 
-export const socket = io(SERVER_URL)
+// Preserva fallback polling na primeira conexão e lembra upgrade bem-sucedido.
+export const socket = io(SERVER_URL, { rememberUpgrade: true })
 
 let movementEpoch = 0
 let garbageEpoch = 0
@@ -113,10 +114,19 @@ export function emitKill (dto:KillDTO) {
   socket.emit('kl', dto)
 }
 
+// Posição crítica: parada, mudança de direção e atualização antes de
+// uma ação validada pelo servidor (especialmente a coleta nb do PR #26).
 export function emitMove (dto:MoveDTO) {
-  // Impede que eventos de posição emitidos antes do Backtracking voltem a
-  // sobrescrever o destino depois da confirmação do servidor.
-  socket.emit('mv', {...dto,q:movementEpoch})
+  const payload={...dto,q:movementEpoch}
+  delete payload.snapshot
+  socket.emit('mv', payload)
+}
+
+// Apenas snapshots intermediários são descartáveis. Não trocar emitMove
+// por volatile genericamente: uma coleta precisa receber a posição primeiro.
+export function emitMovementSnapshot(dto:MoveDTO) {
+  if(dto.m!==1) return emitMove(dto)
+  socket.volatile.emit('mv',{...dto,q:movementEpoch,snapshot:true})
 }
 
 // O impacto só é anunciado por quem iniciou o chute buff.

@@ -2,7 +2,7 @@
 
 ## Publicação manual pelo GitHub Actions (novo fluxo)
 
-O workflow [Publicar BomberIF](../.github/workflows/publish-bomberif.yml) roda apenas quando alguém autorizado o inicia manualmente na branch main. Por padrão valida sem publicar. Merge de PR não dispara deploy. Não requer manter a VM Kali ligada.
+O workflow [Publicar BomberIF](../.github/workflows/publish-bomberif.yml) valida automaticamente PRs direcionados à main (sem acesso a secrets de produção); também pode ser acionado manualmente na main, com publicação desmarcada por padrão. Merge de PR não dispara deploy. Não requer manter a VM Kali ligada.
 
 ### Configuração única
 
@@ -34,7 +34,7 @@ O segundo job verifica a fonte do Pages, a presença do secret e se /players/cou
 - A verificação de clientes é pontual, não um bloqueio de novas conexões; mantenha a janela de manutenção durante todo o processo. O estado em RAM pode ser perdido no restart. Publique ambos juntos e peça aos jogadores que recarreguem o site.
 - Se testes/build falharem, nenhum deploy é iniciado. Se Fly falhar, Pages não é publicado. Se Pages falhar após Fly, pode existir um intervalo incompatível: não há rollback automático. Corrija a falha e republique o par compatível; se necessário use o release Fly anterior e o artefato/commit de frontend correspondente. Não reverter só um lado sem conferir compatibilidade.
 - GitHub Actions utiliza o mecanismo de artefatos do Pages, não atualiza a branch client. O push manual nessa branch não publica enquanto a fonte for GitHub Actions. Para restaurar o fluxo legado, volte Source para Deploy from a branch > client > /(root) e confira que o artefato dessa branch corresponde ao backend ativo. Nunca use force-push como recuperação.
-- Os lockfiles do cliente e servidor ainda não estão versionados. O workflow usa frozen-lockfile quando houver, mas a instalação atual e o rebuild remoto do Docker podem resolver versões diferentes. Recomenda-se versionar lockfiles e adaptar Dockerfile em alteração separada. Actions usam runner hospedado pelo GitHub; acompanhe limites e custos de GitHub/Fly.
+- A partir da integração dos lockfiles, CI exige `client/yarn.lock` e `server/yarn.lock`, instala com Yarn Classic 1.22.22 e `--frozen-lockfile`; Dockerfile copia o lockfile do servidor antes de instalar. Isso fixa a resolução de dependências JavaScript, não a imagem base Node, o SO, scripts externos ou builds byte a byte. Ao alterar package.json, execute yarn install no módulo, revise e versiona package.json + yarn.lock. Actions usam runner hospedado pelo GitHub; acompanhe limites e custos de GitHub/Fly.
 - O sucesso de HTTP e do bundle não substitui um teste de partida multiplayer. Validação e primeira publicação automatizada aprovadas em 09/12/2026; ver registro acima.
 
 Referências oficiais: https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages e https://fly.io/docs/flyctl/integrating/.
@@ -99,4 +99,4 @@ GET /players/count, medição na VM Kali do responsável. Primeira rodada de cin
 Manter o Render disponível até validar o frontend público. Confirmar que o backend anterior é compatível com a versão de frontend a publicar antes de usar o override `REACT_APP_SERVER_URL=https://bomberif-azij.onrender.com yarn build`. Se não for compatível, restaurar o par de artefatos anterior (frontend e servidor). Publicar novo build é necessário para efetivar o rollback. Não desligar o Render enquanto houver partidas, necessidade de rollback ou sem autorização do responsável.
 
 ## Custos e limitações
-Uma máquina compartilhada sempre ligada, sem banco/volume. Acompanhar cobrança real no Billing; eventual franquia não é teto de gastos. O estado do jogo reside em RAM: não escalar horizontalmente sem sincronização de estado e evitar deploy durante partidas. Dockerfile executa typecheck e build do servidor, não todas as suítes nem o build do cliente. Dependências sem lockfile versionado podem variar. Nenhuma mudança nas regras de gameplay ou no GDD.
+Uma máquina compartilhada sempre ligada, sem banco/volume. Acompanhar cobrança real no Billing; eventual franquia não é teto de gastos. O estado do jogo reside em RAM: não escalar horizontalmente sem sincronização de estado e evitar deploy durante partidas. Dockerfile executa typecheck e build do servidor, não todas as suítes nem o build do cliente. A resolução de dependências é controlada pelos lockfiles; atualizar a imagem base ou ferramentas exige validação própria. Nenhuma mudança nas regras de gameplay ou no GDD.

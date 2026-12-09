@@ -73,6 +73,10 @@ cd client
 REACT_APP_SERVER_URL=https://bomberif-maxrp1.fly.dev yarn dev
 ```
 
+## Dependências reproduzíveis
+
+Use Node.js 22 e Yarn Classic 1.22.22. Os lockfiles do cliente e do servidor são versionados separadamente. Em instalações de versões existentes, use `yarn install --frozen-lockfile` dentro de cada módulo. Para adicionar ou atualizar dependências, execute `yarn install` e revise o `package.json` e o `yarn.lock` correspondente no mesmo PR. O Docker e a CI utilizam a resolução fixada; PRs são testados automaticamente, sem deploy.
+
 ## Build, testes e publicação
 
 O servidor possui scripts de regressão no `server/package.json`, incluindo ranking, lobby, cadeia de bombas, personagens, mutações e eventos ambientais.

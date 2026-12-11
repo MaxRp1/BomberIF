@@ -1,3 +1,10 @@
+## Centralização das explosões no servidor — fase 2: inventário e física isolados (11/12/2026)
+
+- CI da fase 1 no commit `06a255c`: [validação 48862340799](https://github.com/MaxRp1/BomberIF/actions/runs/48862340799), 17/17 novos testes e todas as suítes do servidor e cliente aprovadas, typecheck/builds aprovados (avisos frontend); [E2E 48862340845](https://github.com/MaxRp1/BomberIF/actions/runs/48862340845), 4/4 aprovados. Job de publicação ignorado. Os E2E ainda exercitam a implementação legada, pois o núcleo não está ligado aos sockets.
+- `server/src/combatInventory.ts`: inventário derivado de coletas confirmadas, capacidade e devolução idempotente, alcance e mutações, temporizadores de Proença/Victor, Cache Compartilhado, limpeza de penalidades de Joselice, Firewall e vida extra de Frank. Não recebe parâmetros brutos de atributos enviados pelo navegador.
+- `server/src/bombMotion.ts`: passos lógicos de 2 px a 60 Hz, chute normal/buff/vírus, carregar, arremessar com wrap, empurrão de Campo e impacto de chute buff calculado pelo servidor. Métodos não fazem I/O nem iniciam timers. A decisão de soltar uma bomba cujo carregador morreu/saiu e as condições de colisão entre bombas móveis precisam ser validadas contra o cliente real; não ativar sem regressões.
+- `server/test/bombCombat.test.ts`: 19 cenários determinísticos de inventário, proteções, movimento e habilidades. CI deste novo commit ainda não verificado. Nenhum módulo foi ativado no fluxo multiplayer; a integração com terrain/revision, sockets, dano/ranking, morte súbita, protocolo cliente e PRs #31/#32 continua obrigatória antes de merge. Nenhuma mudança no GDD, pois não houve alteração de gameplay ativo.
+
 ## Centralização das explosões no servidor — fase 1 (11/12/2026, PR em desenvolvimento)
 
 - Base de trabalho: main `cf4eb2dc` (infraestrutura E2E #30). PRs #31 (Pibuwr/Distorção) e #32 (Léo/Guia Anônima) estão abertos no início da atividade. Não alterar suas branches. A migração deve reconciliar os dois após integração.

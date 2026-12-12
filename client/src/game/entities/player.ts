@@ -927,6 +927,12 @@ function placeBomb (this:Player, state:GameState) {
   const axes = this.getAxes()
   const block = state.blocks.getBlock(axes)
   if (block) return
+  if(state.combatProtocol===1){
+    sendPlayerPosition(this,true)
+    emitPlaceBomb({i:'O'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
+      p:this.index,a:axes,r:0,x:0,y:0})
+    return
+  }
   this.bombs--
   const bomb = BombFactory({
     axes,
@@ -965,6 +971,14 @@ function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
   // Contato real: bombas remotas podem não existir como bloco no mapa local.
   if (!isCollidingForced(this, bomb)) return false
 
+  if(state.combatProtocol===1){
+    const now=Date.now()
+    if(now-(bomb.lastCombatActionAt??0)<150)return true
+    bomb.lastCombatActionAt=now
+    sendPlayerPosition(this,true)
+    emitHoldBomb({i:bomb.id,p:this.index})
+    return true
+  }
   this.holding = 1
   this.bombId = bomb.id
   sendPlayerPosition(this,true)
@@ -999,6 +1013,10 @@ function holdBomb (this:Player, state:GameState) {
 
 function flingBomb (this:Player, state:GameState) {
   const bomb = state.entities.get(this.bombId) as Bomb | undefined
+  if(state.combatProtocol===1){
+    if(bomb?.armed&&bomb.holding){sendPlayerPosition(this,true);emitFlingBomb({i:bomb.id,p:this.index,s:this.side,x:0,y:0})}
+    return
+  }
   this.holding = 0
   this.bombId = ''
   // A bomba pode ter explodido enquanto estava sendo carregada.

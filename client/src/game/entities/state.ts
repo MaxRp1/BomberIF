@@ -5,6 +5,7 @@ import { SlowFloors } from './slowFloor'
 import { Stage } from './stage'
 
 export interface GameState {
+  combatProtocol?:1
   blast      : number
   blocks     : Blocks
   bomb       : number

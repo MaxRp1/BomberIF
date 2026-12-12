@@ -38,7 +38,7 @@ function tick (this:Timer, state:GameState) {
   this.remainingTime = this.totalTime - this.elapsedTime
   if (this.remainingTime < 800) {
     state.entities.remove(this)
-    playTimerSound(() => state.entities.add(BlockFillerFactory()))
+    playTimerSound(() => {if(state.combatProtocol!==1)state.entities.add(BlockFillerFactory())})
   }
 }
 

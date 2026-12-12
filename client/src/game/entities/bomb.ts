@@ -14,7 +14,7 @@ import { playFlingSound } from '~/game/sound/fling'
 import { playKickSound } from '~/game/sound/kick'
 import { Assets } from '~/game/util/assets'
 import { isColliding, isCollidingForced, stopPlayer } from '~/game/util/collision'
-import { emitKickImpact, emitMoveBomb, emitRianBombResolved } from '~/services/socket'
+import { emitKickImpact, emitMove, emitMoveBomb, emitRianBombResolved } from '~/services/socket'
 
 interface BombProps {
   axes: [number, number]
@@ -32,6 +32,7 @@ interface BombProps {
 
 export interface Bomb {
   anim          : AnimControl['anim']
+  lastCombatActionAt?:number
   armed         : boolean
   blast         : Blast
   collidable    : boolean
@@ -133,6 +134,7 @@ function setDetonation (this:Bomb, multiplier=1) {
 }
 
 function detonate (this:Bomb, state:GameState) {
+  if(state.combatProtocol===1)return
   // Pode explodir por timer OU por cascata. Garante execução única em ambos.
   if (!this.armed) return
   // Aguarda a classificação autoritativa do PB (Adriana/Victor), inclusive em cascata.
@@ -600,6 +602,23 @@ function flingLeft (this:Bomb, state:GameState) {
 }
 
 function tick (this:Bomb, state:GameState) {
+  if(state.combatProtocol===1){
+    if(this.detonated){if(Date.now()>=this.removeTime)state.entities.remove(this);return}
+    if(!this.armed||this.holding||this.moving||this.flinging)return
+    const p=state.players.myself
+    if(!p?.active)return
+    if(!isColliding(p,this)){this.collidable=true;return}
+    if(!this.collidable)return
+    if(p.isSpaceHeld&&p.holdMutation==='buff'&&p.takeBomb(this,state))return
+    const now=Date.now()
+    if(p.kick&&now>=p.stunnedUntil&&now-(this.lastCombatActionAt??0)>=150){
+      this.lastCombatActionAt=now
+      emitMove({h:p.holding,m:p.moving,p:p.index,s:p.side,x:p.x,y:p.y})
+      emitMoveBomb({i:this.id,p:p.index,s:p.side})
+    }
+    stopPlayer(p,this)
+    return
+  }
   if (this.detonated) {
     this.checkPlayerCollision(state)
   }
@@ -667,7 +686,7 @@ function render (this:Bomb, context:CanvasRenderingContext2D) {
     }
   }
   else if(this.diagonal){
-    const cells=this.diagonalCells.length?this.diagonalCells:[this.getAxes()]
+    const cells=this.diagonalCells
     const remaining=Math.max(0,Math.min(1,(this.removeTime-Date.now())/500))
     context.save()
     for(const [r,c] of cells){
@@ -685,6 +704,7 @@ function render (this:Bomb, context:CanvasRenderingContext2D) {
     context.restore()
   }
   else {
+    if(!Object.values(this.directions).some(v=>v>0))return
     this.blast.render(context, this.directions, this.x, this.y)
   }
 }

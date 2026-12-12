@@ -63,7 +63,7 @@ export function applyFieldImpact(state:GameState,visual:FieldVisual,dto:FieldImp
   }
   for(const p of dto.killed)state.players.players[p]?.kill(false,'other')
   for(const p of dto.stunned)state.players.players[p]?.applyStun(FIELD_STUN_MS,'dizzy')
-  for(const b of bombs(state)){
+  if(state.combatProtocol!==1)for(const b of bombs(state)){
     if(!dto.cells.some(a=>sameFieldCell(a,bombCell(b,state))))continue
     if(dto.kind==='rain')b.detonate(state)
     else if(dto.side&&!visual.pushed.has(b.id)){

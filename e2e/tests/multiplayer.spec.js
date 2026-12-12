@@ -31,6 +31,7 @@ test('quatro arenas desenham a mesma bomba e aplicam o Garbage Collector de Rian
     await expect.poll(() => events.find(e => e.name === 'rian_gc_apply')?.data.bombIds)
       .toEqual([host.events.find(e => e.name === 'pb').data.i])
     await expect.poll(() => sprite(page, 'bombs/', 16, 16)).toBe(false)
+    expect(events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.canceled)).toEqual([host.events.find(e=>e.name==='pb').data.i])
   }
 })
 
@@ -59,6 +60,10 @@ test('movimento remoto, explosão, vida de Frank e coleta única nos dois client
     await expect.poll(() => sprite(page, 'bonus/', 48, 16)).toBe(false)
     expect(events.filter(e => e.name === 'nb')).toEqual([pickup])
     expect(events.filter(e => e.name === 'frank_life_used')).toHaveLength(1)
+    const blasts=events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.blasts)
+    expect(blasts).toHaveLength(1)
+    expect(blasts[0].id).toBe(frank.events.find(e=>e.name==='pb').data.i)
+    expect(events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.frank)).toEqual([0])
   }
 })
 

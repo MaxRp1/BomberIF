@@ -1,3 +1,4 @@
+import { combatCleanse } from '~/combatSocket'
 import type { Server } from 'socket.io'
 import { JOSELICE_CLEANSE_COOLDOWN_MS, JOSELICE_SPRITE_ID } from '#/joselice'
 import type { JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO } from '#/dto'
@@ -32,6 +33,7 @@ export function onJoseliceCleanse(io:Server, socket:Socket):void {
   // Mamedes compartilham stunnedUntil no servidor, portanto ambos
   // são liberados sem qualquer dependência de validação do navegador.
   socket.data.stunnedUntil=0
+  if(socket.data.combatAuthority)combatCleanse(socket,now)
   socket.data.joseliceSkillReadyAt=now+JOSELICE_CLEANSE_COOLDOWN_MS
   const dto:JoseliceCleanseApplyDTO={
     roomId,

@@ -41,12 +41,33 @@ export function destroyFieldTerrain(roomId:string,a:[number,number]):number|null
   board.cells[r][c]=cell.b?{t:'B',b:cell.b,mutation:cell.mutation}:null
   return board.revision[r][c]
 }
+export function burnCombatBonus(roomId:string,a:[number,number]):number|null {
+  const board=boards.get(roomId),[r,c]=a
+  if(!board||!validAxes(board,r,c)||board.cells[r][c]?.t!=='B')return null
+  board.cells[r][c]=null
+  return board.revision[r][c]
+}
+export function landCombatWall(roomId:string,a:[number,number]):boolean {
+  const board=boards.get(roomId),[r,c]=a
+  if(!board||!validAxes(board,r,c))return false
+  board.revision[r][c]++
+  board.cells[r][c]={t:'I',x:(c+1)*16,y:(r+1)*16,flexVersion:board.revision[r][c]}
+  return true
+}
+export function syncCombatBombPositions(roomId:string,bombs:{id:string;axes:[number,number]}[]):void {
+  const board=boards.get(roomId)
+  if(!board)return
+  board.bombs.clear()
+  for(const {id,axes:[row,column]} of bombs)if(validAxes(board,row,column))
+    board.bombs.set(id,{row,column,until:Number.MAX_SAFE_INTEGER})
+}
 export function clearFlexBoard(roomId:string) {boards.delete(roomId)}
 export function clearFlexBombTracking(roomId:string):void {
   boards.get(roomId)?.bombs.clear()
 }
 
 export function onFlexBlockDestroyed(socket:Socket,dto:FlexTerrainDestroyedDTO):void {
+  if(socket.data.combatAuthority)return
   const roomId=socket.data.roomId
   const board=boards.get(roomId)
   if (!board || !socket.rooms.has(roomId) || socket.data.backtrackRoundReady!==true) return

@@ -1,3 +1,4 @@
+import { closeCombatRoom } from '~/combatSocket'
 import { stopFieldRound } from '~/field'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
@@ -88,6 +89,7 @@ export function claimIhmPickup(
 // Libera temporizador e dados da rodada. É seguro chamar mais de uma vez.
 export function cancelRankingRound(roomId: string) {
   stopFieldRound(roomId)
+  closeCombatRoom(roomId)
   const round = rounds.get(roomId)
 
   if (round?.finishTimer) clearTimeout(round.finishTimer)

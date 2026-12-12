@@ -5,7 +5,6 @@ import type { TileAxes } from '../../shared/chainReaction'
 import type { CombatBombDTO,CombatUpdateDTO,CombatTerrainDTO } from '../../shared/combat'
 import { rotationActive } from '../../shared/adriana'
 import { fieldPlayerCell } from '../../shared/field'
-import { flexTargetOverlapsPlayer } from '../../shared/flex'
 import { ExplosionRound,EXPLOSION_WINDOW_MS } from './explosions'
 import type { ExplosionGrid } from './explosions'
 import { availableBombs,createCombatPlayer,reserveBomb,releaseBomb,
@@ -60,6 +59,8 @@ export class CombatRound {
   }
   hasBomb(id:string):boolean{return this.bombs.has(id)}
   bombIds():string[]{return [...this.bombs.keys()]}
+  bombPositions(){return [...this.bombs.values()].filter(b=>b.mode!=='held').map(b=>({id:b.id,axes:bombAxes(b)}))}
+  holderIds():number[]{return [...this.bombs.values()].flatMap(b=>b.holder===undefined?[]:[b.holder])}
   occupied(a:TileAxes):boolean{
     return [...this.bombs.values()].some(b=>b.mode!=='held'&&equal(bombAxes(b),a))
   }
@@ -235,6 +236,11 @@ export class CombatRound {
     for(const peer of peers){
       const p=this.players.get(peer.index)
       if(!peer.alive||!p?.alive)continue
+      if(p.firewallMode!==null&&now>=p.firewallUntil){
+        p.firewallMode=null;p.firewallUntil=0
+        const [r,c]=fieldPlayerCell(peer.x,peer.y),cell=grid[r]?.[c]
+        if(cell?.t==='I'||cell?.t==='D'){p.alive=false;result.defeated.push(p.index);continue}
+      }
       if(!direct.has(p.index)&&!this.explosion.damagingBombs(fieldPlayerCell(peer.x,peer.y),now).length)continue
       const damage=applyBombDamage(p,now)
       if(damage==='extra-life')result.frank.push(p.index)

@@ -1,3 +1,5 @@
+import { combatPlace,combatKick,combatHold,combatFling,combatPickup,combatOtherDefeat } from '~/combatSocket'
+import { acceptCombatEpoch } from '~/rian'
 import { VICTOR_SPRITE_ID, stampVictorFuse } from '#/victor'
 import { stampAdrianaBomb } from '~/adriana'
 import { ADRIANA_SPRITE_ID } from '#/adriana'
@@ -38,6 +40,7 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 }
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
+  if(socket.data.combatAuthority){if(acceptCombatEpoch(socket,dto))combatPlace(socket,dto);return}
   if (isStunned(socket)) {
     if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID) && typeof dto?.i==='string')
       socket.emit('rian_bomb_reject',{id:dto.i})
@@ -53,6 +56,7 @@ export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
 }
 
 export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
+  if(socket.data.combatAuthority){combatKick(socket,dto);return}
   const roomId = socket.data.roomId
   if (!dto || typeof dto.i !== 'string' || !dto.i || !['U','D','L','R'].includes(dto.s)) return
   if (!roomId || !socket.connected || !socket.rooms.has(roomId)) return
@@ -83,6 +87,7 @@ export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
 // Apenas quem iniciou um chute buff pode anunciar o impacto da bomba.
 // A autorização é de uso único e expira no início da próxima rodada.
 export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
+  if(socket.data.combatAuthority)return
   const roomId = socket.data.roomId
   if (!dto || typeof dto.i !== 'string' || !dto.i) return
   if (!roomId || !socket.connected || !socket.rooms.has(roomId)) return
@@ -97,6 +102,7 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 }
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
+  if(socket.data.combatAuthority){combatHold(socket,dto);return}
   if (isStunned(socket)) return
   socket.data.backtrackHolding=true
   // Bombas podem detonar enquanto são carregadas, sem evento de liberação.
@@ -107,6 +113,7 @@ export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
 }
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
+  if(socket.data.combatAuthority){combatFling(socket,dto);return}
   if (isStunned(socket)) return
   socket.data.backtrackHolding=false
   socket.data.backtrackHoldingUntil=0
@@ -125,6 +132,7 @@ export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
     roomId,a:dto.a,p:socket.data.index,sequence:picked.sequence,
     revision:picked.revision,b:picked.bonus.b,mutation:picked.bonus.mutation
   }
+  if(socket.data.combatAuthority)combatPickup(socket,picked.bonus)
   io.to(roomId).emit('nb',confirmation)
 
   // O estágio é atribuído pelo servidor na criação da rodada.
@@ -137,6 +145,7 @@ export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
     onIhmPickup(io,socket,{a:dto.a})
     return
   }
+  if(socket.data.combatAuthority&&picked.bonus.b===9){combatOtherDefeat(socket);return}
   const positive=cachePositivePickup(
     picked.bonus.b,stage,picked.bonus.mutation
   )
@@ -184,6 +193,7 @@ export function onIhmPickup(io:Server, socket:Socket, dto:IhmPickupDTO, random:(
 // como já ocorre com as mortes. O servidor valida quem pode emitir o aviso,
 // impede repetições e replica para todos os clientes da rodada.
 export function onFrankLifeUsed(io: Server, socket: Socket) {
+  if(socket.data.combatAuthority)return
   const roomId = socket.data.roomId
   if (typeof roomId !== 'string' || !roomId) return
   if (!socket.connected || !socket.rooms.has(roomId)) return
@@ -202,6 +212,7 @@ export function onKill(
   socket: Socket,
   dto: KillDTO
 ) {
+  if(socket.data.combatAuthority)return
   // A identidade vem do socket, não do payload do navegador.
   if (!registerDefeat(io, socket)) return
   socket.data.alive = false

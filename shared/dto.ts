@@ -99,6 +99,7 @@ export interface SlowFloorDTO {
 }
 
 export interface GameStateDTO {
+  combatProtocol?: 1 // cliente e servidor devem usar a mesma versão
   blast  : number
   blocks : (BlockDTO|null)[][]
   bomb   : number

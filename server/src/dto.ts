@@ -29,6 +29,7 @@ export interface PlayerDTO {
   skillReadyAt: number
   // Estado de rodada: ainda não existe quando o socket está no lobby.
   gameStage?: number
+  combatAuthority?: boolean
 
   // Valkenedy: histórico, oferta de retorno, geração e recarga.
   backtrackRoundReady?: boolean

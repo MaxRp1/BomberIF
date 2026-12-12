@@ -27,6 +27,7 @@ export interface CombatBlastDTO {
   durationMs:number
 }
 export interface CombatTerrainDTO {a:TileAxes;revision:number}
+export interface CombatWallDTO {roomId:string;index:number;a:TileAxes;fallMs:number;landed:boolean}
 export interface CombatUpdateDTO {
   roomId:string
   sequence:number

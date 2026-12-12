@@ -38,3 +38,7 @@ O cenário de carregamento retém o áudio da arena de um convidado até observa
 O Playwright inicia um processo Node exclusivamente em 127.0.0.1:3000 e recusa reutilizar um serviço em execução. O processo serve o bundle estático, a rota real de contagem e os listeners reais de Socket.IO. Apenas o lançador em e2e substitui a aleatoriedade durante a chamada síncrona da fábrica de rodada e a restaura em finally. Com dois personagens escolhidos, semente 1 e Refeitório, o bloco [0,2] contém o bônus 2. Se a geração mudar, confira primeiro esse contrato. A revisão do protocolo ou da arte também pode exigir atualização das sondas. Os módulos de produção não importam a suíte.
 
 O workflow E2E mantém as regressões existentes em seu fluxo próprio. O novo job usa permissões de leitura e guarda o HTML do relatório e os traces por jogador em falhas por sete dias. Compare o primeiro navegador divergente, a ordem dos eventos e os desenhos antes de classificar uma falha como defeito de gameplay.
+
+## Regressão do combate autoritativo v1 (PR #33)
+
+Os cenários usam o mesmo servidor Socket.IO e a mesma compilação do cliente que o fluxo de produção. Além do lobby, coleta, Rian e Frank, observam os lotes numerados em até quatro navegadores, isolamento de salas, Distorção, Guia Anônima, eliminação confirmada e resultado idêntico. Um handshake WebSocket direto de versão 0 deve receber COMBAT_PROTOCOL_MISMATCH. Não há endpoints ou controles de teste expostos na produção. Os cenários novos de eliminação e handshake dependem da confirmação do CI.

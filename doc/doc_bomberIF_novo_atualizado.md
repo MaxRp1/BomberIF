@@ -1,3 +1,7 @@
+## Regressão E2E adicional (11/12/2026)
+
+- Acrescentados dois cenários reais: eliminação pela própria bomba com resultado idêntico em duas telas, e rejeição de versão de protocolo incompatível no handshake WebSocket. O guia de E2E foi atualizado. CI pendente desta revisão.
+
 ## Robustez do protocolo v1 e encerramento da rodada (11/12/2026)
 
 - Integração dos 14 personagens em `dd3ace3`: [CI](https://github.com/MaxRp1/BomberIF/actions/runs/48909357774) 345 servidor + 50 cliente; [Playwright](https://github.com/MaxRp1/BomberIF/actions/runs/48909357769) 8/8. Builds aprovados; publicação ignorada.

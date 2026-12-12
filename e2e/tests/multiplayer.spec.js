@@ -112,3 +112,34 @@ test('quatro navegadores recebem exatamente o mesmo lote de explosão; outra sal
   }
   expect(outside.events.filter(e=>e.name==='combat_update')).toEqual([])
 })
+
+test('eliminação por bomba e resultado são confirmados pelo servidor nas duas telas',async({players})=>{
+  const host=await players('Gabi'),guest=await players('Bruna',host.code)
+  await character(host.page,'Mamedes')
+  await character(guest.page,'Adriana')
+  await start([host,guest])
+  await host.page.keyboard.press('Space')
+  for(const {events} of [host,guest]){
+    await expect.poll(()=>events.find(e=>e.name==='combat_update'&&e.data.defeated.includes(0))?.data.defeated).toEqual([0])
+    await expect.poll(()=>events.find(e=>e.name==='round_result')?.data)
+      .toMatchObject({outcome:'victory',winner:{index:1}})
+    expect(events.filter(e=>e.name==='kl'&&e.data.p===0)).toHaveLength(1)
+    expect(events.filter(e=>e.name==='round_result')).toHaveLength(1)
+  }
+  expect(host.events.find(e=>e.name==='round_result')).toEqual(guest.events.find(e=>e.name==='round_result'))
+})
+test('servidor recusa conexão Socket.IO de versão incompatível',async({players})=>{
+  const {page}=await players('Version')
+  const message=await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const ws=new WebSocket('ws://127.0.0.1:3000/socket.io/?EIO=4&transport=websocket')
+    const timeout=setTimeout(()=>{ws.close();reject(new Error('timeout de handshake'))},5000)
+    ws.onerror=()=>{clearTimeout(timeout);reject(new Error('erro de transporte'))}
+    ws.onmessage=({data})=>{
+      if(data.startsWith('0'))ws.send('40{"combatProtocol":0}')
+      else if(data.startsWith('44')){
+        clearTimeout(timeout);resolve(JSON.parse(data.slice(2)).message);ws.close()
+      }else if(data==='2')ws.send('3')
+    }
+  }))
+  expect(message).toBe('COMBAT_PROTOCOL_MISMATCH')
+})

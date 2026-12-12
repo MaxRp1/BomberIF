@@ -1,4 +1,7 @@
+import { LEO_SPRITE_ID,leoOpacity,characterSpritePath } from '#/leo'
 import { VICTOR_SPRITE_ID } from '#/victor'
+import { PIBUWR_SPRITE_ID } from '#/pibuwr'
+import { PibuwrClient,newPibuwrClient,pibuwrLocked,tickPibuwr,drawPibuwrPose } from './pibuwr'
 import { movementSendMode, MovementState } from '#/network'
 import { ADRIANA_SPRITE_ID, rotationActive } from '#/adriana'
 import { FRANK_PROTECTION_MS, FRANK_SPRITE_ID, MAMEDES_SPRITE_ID, MAX_SPEED, PRESS_INTERVAL, SPEED, STUN_DURATION_MS, TILE_SIZE } from '#/constants'
@@ -57,6 +60,12 @@ export interface Player {
   isAdriano         : boolean
   isRian            : boolean
   isAdriana         : boolean
+  pibuwr            : PibuwrClient|null
+  isLeo             : boolean
+  leoActiveUntil    : number
+  leoPendingAt      : number
+  leoNotice         : string
+  leoNoticeUntil    : number
   adrianaRotationUntil : number
   adrianaPending    : boolean
   adrianaRequestedAt : number
@@ -211,6 +220,9 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isAdriano: props.sprite === ADRIANO_SPRITE_ID,
     isRian: props.sprite === RIAN_SPRITE_ID,
     isAdriana: props.sprite === ADRIANA_SPRITE_ID,
+    pibuwr: props.sprite === PIBUWR_SPRITE_ID ? newPibuwrClient() : null,
+    isLeo: props.sprite===LEO_SPRITE_ID,
+    leoActiveUntil:0,leoPendingAt:0,leoNotice:'',leoNoticeUntil:0,
     adrianaRotationUntil:0,
     adrianaPending:false,
     adrianaRequestedAt:0,
@@ -306,7 +318,7 @@ export function PlayerFactory (props:PlayerProps) : Player {
     y: props.y,
     sprite: new Image()
   } as unknown as Player
-  player.sprite.src = `${process.env.PUBLIC_URL}/sprites/chars/${props.sprite}.png`
+  player.sprite.src = (process.env.PUBLIC_URL??'')+characterSpritePath(props.sprite)
   player.setMyself = setMyself.bind(player)
   player.getAxes = getAxes.bind(player)
   player.addInputListener = addInputListener.bind(player)
@@ -447,7 +459,7 @@ function refreshMovement (this:Player) {
   const previousMoving = this.moving
   const previousSide = this.side
   const now = Date.now()
-  const active = this.active && now >= this.stunnedUntil && !this.backtrackPending
+  const active = this.active && now >= this.stunnedUntil && !this.backtrackPending && !pibuwrLocked(this.pibuwr)
   const inverted = graphControlsInverted(this, now)
   this.lastGraphInverted = inverted
 
@@ -487,6 +499,10 @@ function moveTick (
   state:GameState
 ) {
   const now = Date.now()
+  tickPibuwr(this,socket.connected,now)
+  if(this.myself&&this.leoPendingAt&&(!socket.connected||now-this.leoPendingAt>2500)){
+    this.leoPendingAt=0;this.leoNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO';this.leoNoticeUntil=now+1500
+  }
   if(this.myself && this.adrianaPending && (!socket.connected||now-this.adrianaRequestedAt>2500)){
     this.adrianaPending=false
     this.adrianaNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO'
@@ -524,7 +540,7 @@ function moveTick (
 
   // Avaliar o repouso em TODOS os quadros, inclusive quando o jogador
   // não anda ou está atordoado, para os 1000 ms do debuff funcionarem.
-  const actuallyMoving = this.active && this.moving !== 0 && now >= this.stunnedUntil
+  const actuallyMoving = this.active && this.moving !== 0 && now >= this.stunnedUntil && !pibuwrLocked(this.pibuwr)
   if (this.myself) {
     this.signalMotion = updateSignalMotion(this.signalMotion, actuallyMoving, now)
   }
@@ -727,6 +743,16 @@ function applySignalBonus (
 
 function handleBomb (this:Player, state:GameState) {
   if (!this.active || Date.now() < this.stunnedUntil) return
+  if(this.pibuwr){
+    const g=this.pibuwr,now=Date.now()
+    if(!this.myself||!state.roomId||!socket.connected||pibuwrLocked(g)||this.bombs<=0)return
+    // Congela a direção e a posição antes da confirmação do servidor.
+    g.pendingAt=now
+    this.refreshMovement()
+    sendPlayerPosition(this,true)
+    socket.emit('pibuwr_attack_request',{roomId:state.roomId,requestId:++g.requestId,s:this.side})
+    return
+  }
   if (this.hold) {
     if (this.holding) {
       this.flingBomb(state)
@@ -742,6 +768,14 @@ function handleBomb (this:Player, state:GameState) {
 
 // Roteador da ação especial: preserva o Mamedes e adiciona Valkenedy.
 function useCharacterSkill(this:Player,state?:GameState) {
+  if(this.isLeo){
+    const now=Date.now()
+    if(!this.myself||!this.active||this.leoPendingAt||now<this.stunnedUntil||now<this.skillReadyAt||now-this.lastSkillRequestAt<250||!state?.roomId)return
+    if(this.holding||!socket.connected){this.leoNotice=this.holding?'SOLTE A BOMBA':'SEM CONEXÃO';this.leoNoticeUntil=now+1500;return}
+    this.lastSkillRequestAt=now;this.leoPendingAt=now
+    socket.emit('leo_request',{roomId:state.roomId})
+    return
+  }
   if (this.isMamedes) return this.useStunSkill()
   if (this.isFlex) return useFlexSkill.call(this,state)
   if (this.isAdriana) return useAdrianaRotation.call(this)
@@ -923,7 +957,7 @@ function applyStun (
 }
 
 function placeBomb (this:Player, state:GameState) {
-  if (!this.bombs) return
+  if (this.pibuwr || !this.bombs) return
   const axes = this.getAxes()
   const block = state.blocks.getBlock(axes)
   if (block) return
@@ -964,7 +998,7 @@ function placeBomb (this:Player, state:GameState) {
 }
 
 function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
-  if (!this.myself || !this.hold || this.holding || !bomb.armed ||
+  if (this.pibuwr || !this.myself || !this.hold || this.holding || !bomb.armed ||
       bomb.holding || bomb.moving || bomb.flinging) return false
   if(bomb.player?.spriteId===VICTOR_SPRITE_ID&&!bomb.rotationConfirmed)return false
   if (!canPickUpBomb(this.holdMutation, this.index, bomb.ownerIndex)) return false
@@ -988,6 +1022,7 @@ function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
 }
 
 function holdBomb (this:Player, state:GameState) {
+  if(this.pibuwr)return
   if (this.holdMutation === 'buff') {
     for (const entity of state.entities.entities.values()) {
       const bomb = entity as Partial<Bomb>
@@ -1012,6 +1047,7 @@ function holdBomb (this:Player, state:GameState) {
 }
 
 function flingBomb (this:Player, state:GameState) {
+  if(this.pibuwr)return
   const bomb = state.entities.get(this.bombId) as Bomb | undefined
   if(state.combatProtocol===1){
     if(bomb?.armed&&bomb.holding){sendPlayerPosition(this,true);emitFlingBomb({i:bomb.id,p:this.index,s:this.side,x:0,y:0})}
@@ -1069,6 +1105,8 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.heldMoveKeys.clear()
   this.gamepadDirection = null
   this.backtrackPending=false
+  if(this.pibuwr){this.pibuwr.pendingAt=null;this.pibuwr.prepareId=null;this.pibuwr.poseUntil=0}
+  this.leoActiveUntil=0;this.leoPendingAt=0;this.leoNotice='';this.leoNoticeUntil=0
   this.adrianaPending=false
   this.adrianaRotationUntil=0
   this.adrianaNotice=''
@@ -1142,13 +1180,22 @@ function tick (this:Player, state:GameState) {
 }
 
 function render (this:Player, context:CanvasRenderingContext2D) {
+  const opacity=leoOpacity(this.spriteId,this.active,this.myself,this.leoActiveUntil,Date.now())
+  if(opacity===0)return
+  if(opacity===1)return renderVisible.call(this,context)
+  context.save()
+  try {context.globalAlpha*=opacity;renderVisible.call(this,context)}finally{context.restore()}
+}
+
+function renderVisible (this:Player, context:CanvasRenderingContext2D) {
  
   // faz o frank piscar enquanto estiver na proteção da vida extra
   if (
     Date.now() < this.invulnerableUntil &&
     Math.floor(Date.now() / 100) % 2 === 0
   ) return
-  if (this.side === 'D') {
+  if (drawPibuwrPose(this,context)) { /* pose independente de bombas */ }
+  else if (this.side === 'D') {
     if (this.holding) {
       if (this.moving) {
         const { sx, sy } = animate(this, PLAYER_DH)

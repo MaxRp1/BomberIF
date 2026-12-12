@@ -1,5 +1,7 @@
+import { resetLeo } from '~/leo'
 import { closeCombatRoom } from '~/combatSocket'
 import { stopFieldRound } from '~/field'
+import { clearPibuwrRound } from '~/pibuwr'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import type { GameStateDTO, LobbyWinsUpdateDTO, RoundResultDTO } from '#/dto'
@@ -89,6 +91,7 @@ export function claimIhmPickup(
 // Libera temporizador e dados da rodada. É seguro chamar mais de uma vez.
 export function cancelRankingRound(roomId: string) {
   stopFieldRound(roomId)
+  clearPibuwrRound(roomId)
   closeCombatRoom(roomId)
   const round = rounds.get(roomId)
 
@@ -103,6 +106,7 @@ export function registerDefeat(io: Server, socket: Socket): boolean {
   const roomId = socket.data.roomId
   const round = rounds.get(roomId)
   if (!round || !round.alive.delete(socket.id)) return false
+  resetLeo(socket)
 
   if (round.alive.size === 0) {
     // Não há vencedor: empate, morte solo ou partida invalidada por saída.
@@ -186,6 +190,7 @@ export function registerDeparture(io: Server, socket: Socket): boolean {
 
   // Uma desconexão após a morte não anula a vitória legítima dos vivos.
   if (!round || !round.alive.delete(socket.id)) return false
+  resetLeo(socket)
 
   round.scoreEnabled = false
 

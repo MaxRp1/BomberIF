@@ -1,3 +1,5 @@
+import { LEO_SPRITE_ID,characterSpritePath } from '#/leo'
+import { PIBUWR_SPRITE_ID } from '#/pibuwr'
 import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import { RIAN_SPRITE_ID } from '#/rian'
 import { FLEX_SPRITE_ID } from '#/flex'
@@ -14,6 +16,8 @@ import {
 } from './characterSelectStyle'
 
 const LABELS: Record<number, { name: string; ability: string }> = {
+  [LEO_SPRITE_ID]: {name:'Léo',ability:'Guia Anônima: invisível por até 10s. Colocar, pegar ou arremessar bomba ou sofrer stun revela. Recarga de 30s após o fim (E / LB / L1).'},
+  [PIBUWR_SPRITE_ID]: { name:'Pibuwr', ability:'Distorção: Espaço prepara um acorde por 0,5s e libera uma onda letal direcional. Cada carga retorna em 3s. Bomba Extra aumenta cargas, Função Linear aumenta alcance; Troca de Dados não tem efeito.' },
   [ADRIANA_SPRITE_ID]: { name: 'Adriana', ability: 'Rotação de Base: durante 8 segundos, as bombas colocadas explodem nas diagonais. Depois, recarga de 15 segundos (E / LB / L1).' },
   5: { name: 'Victor', ability: 'Rock de Garagem (passiva): cada bomba tem um tempo de detonação aleatório: 1,5s, 2s, 3s, 4s ou 4,5s. Nem Victor sabe qual foi sorteado.' },
   [RIAN_SPRITE_ID]: { name: 'Rian', ability: 'Garbage Collector: elimina instantaneamente todas as bombas armadas da arena, sem explosões; recarga de 25 segundos (E / LB / L1).' },
@@ -75,7 +79,7 @@ export function SpritePortrait({ sprite }: { sprite: number }) {
         0, 0, 17, 27
       )
     }
-    sheet.src = `${process.env.PUBLIC_URL}/sprites/chars/${sprite}.png`
+    sheet.src = (process.env.PUBLIC_URL??'')+characterSpritePath(sprite)
     return () => { sheet.onload = null }
   }, [sprite])
 

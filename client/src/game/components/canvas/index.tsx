@@ -1,3 +1,4 @@
+import type { LeoStateDTO } from '#/leo'
 import type { CombatUpdateDTO,CombatWallDTO } from '#/combat'
 import { applyCombatUpdate,applyCombatWall,drawCombatWall,newWallVisual } from '~/game/util/combat'
 import { FIELD_STAGE, FieldWarningDTO, FieldImpactDTO, FieldOvertimeDTO } from '#/field'
@@ -15,6 +16,8 @@ import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import { RIAN_SPRITE_ID, RIAN_GC_FLASH_MS } from '#/rian'
 import { AdrianoCacheShareDTO, RianGcApplyDTO, RianGcRejectDTO, RianBombRejectDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory, applyFlexRemoval } from '~/game/entities/block'
+import { applyPibuwrPrepare,applyPibuwrRelease,applyPibuwrReject,applyPibuwrStep,drawPibuwrPreview,drawPibuwrHud } from '~/game/entities/pibuwr'
+import type { PibuwrPrepareDTO,PibuwrReleaseDTO,PibuwrRejectDTO,PibuwrStepDTO } from '#/pibuwr'
 import { confirmBonusCollection } from '~/game/entities/bonus'
 import type { BonusCollectedDTO } from '#/dto'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
@@ -103,6 +106,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const readyEmittedRef = useRef(false)
   const introModeRef = useRef<LabIntroMode|null>(null)
   const fieldIntroRef=useRef(false)
+  const pibuwrStepsSeenRef=useRef(new Set<string>())
   const timeRef = useRef<{endGame:NodeJS.Timeout|undefined, gameLoop:NodeJS.Timer|undefined}>({endGame:undefined, gameLoop:undefined})
   const [context, setContext] = useState<CanvasRenderingContext2D>()
   const [state, setState] = useState<GameState>()
@@ -120,6 +124,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const [flexStatus, setFlexStatus] = useState('')
   const [rianStatus, setRianStatus] = useState('')
   const [adrianaStatus,setAdrianaStatus]=useState('')
+  const [leoStatus,setLeoStatus]=useState('')
   const [skillPending,setSkillPending]=useState(false)
   const [skillHolding,setSkillHolding]=useState(false)
 
@@ -170,6 +175,7 @@ function render () {
   state?.slowFloors.render(context)
   state?.blocks.render(context, state)
   renderExplosionPreview(context!, state!)
+  if(state)drawPibuwrPreview(context,state)
   // Cola de Prova aparece somente no canvas do Arthur local, inclusive após o tutorial.
   if (state) renderArthurHiddenBonuses(context, state)
 
@@ -188,6 +194,7 @@ function render () {
     drawAdrianoCache(context,state,Date.now())
     drawRianGarbage(context,state,Date.now())
     if(state.stage.name===FIELD_STAGE)drawFieldVisual(context,fieldVisualRef.current)
+    drawPibuwrHud(context,state.players.myself)
     if(state.combatProtocol===1)drawCombatWall(context,combatWallRef.current)
     const now=Date.now()
     for(const p of state.players.players){
@@ -213,6 +220,7 @@ function startGame (dto:StartGameDTO) {
   fieldVisualRef.current=newFieldVisual()
   cacheEventsSeenRef.current.clear()
   pickupEventsSeenRef.current.clear()
+  pibuwrStepsSeenRef.current.clear()
   rianEpochRef.current=0
   setGarbageEpoch(0)
   setMovementEpoch(0)
@@ -244,6 +252,7 @@ function startGame (dto:StartGameDTO) {
 
   setState({
     ...dto.state,
+    roomId:dto.roomId,
     blocks: BlocksFactory(dto.state.blocks),
     entities: EntitiesFactory(),
     players: PlayersFactory(dto.players),
@@ -258,6 +267,7 @@ function startGame (dto:StartGameDTO) {
   setFlexStatus('')
   setRianStatus('')
   setAdrianaStatus('')
+  setLeoStatus('')
   setSkillPending(false)
   setSkillHolding(false)
   setRotationRemaining(0)
@@ -462,6 +472,29 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     }
   }
 
+  function onLeoState(dto:LeoStateDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const p=state.players.players[dto.p]
+    if(!p?.isLeo||!p.active)return
+    const now=Date.now()
+    p.leoActiveUntil=now+Math.max(0,dto.activeMs)
+    p.skillReadyAt=now+Math.max(0,dto.readyInMs)
+    p.leoPendingAt=0;p.leoNotice='';p.leoNoticeUntil=0
+    if(p.myself){
+      setSkillPending(false);setLeoStatus('')
+      setRotationRemaining(Math.ceil(dto.activeMs/1000))
+      setSkillRemaining(dto.activeMs>0?0:Math.ceil(dto.readyInMs/1000))
+    }
+  }
+  function onLeoReject(dto:LeoStateDTO){
+    const p=state?.players.myself
+    if(!p?.isLeo||!p.active||!dto||dto.roomId!==roomIdRef.current||dto.p!==p.index)return
+    onLeoState(dto)
+    p.leoNotice=dto.reason==='holding'?'SOLTE A BOMBA':dto.reason==='stunned'?'ATORDOADO':
+      dto.reason==='not-ready'?'AGUARDE A RODADA':dto.reason==='cooldown'?'EM RECARGA':'INDISPONÍVEL'
+    p.leoNoticeUntil=Date.now()+1500
+    setLeoStatus(p.leoNotice)
+  }
   function onAdrianaRotationApply(dto:AdrianaRotationDTO){
     if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
     const p=state.players.players[dto.p]
@@ -620,6 +653,25 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   // O disparo só é criado quando o servidor confirmar a habilidade.
+  function onPibuwrPrepare(dto:PibuwrPrepareDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const player=state.players.players[dto.p]
+    if(player)applyPibuwrPrepare(player,dto)
+  }
+  function onPibuwrRelease(dto:PibuwrReleaseDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const player=state.players.players[dto.p]
+    if(player)applyPibuwrRelease(player,dto)
+  }
+  function onPibuwrReject(dto:PibuwrRejectDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const player=state.players.myself
+    if(player)applyPibuwrReject(player,dto)
+  }
+  function onPibuwrStep(dto:PibuwrStepDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    applyPibuwrStep(state,dto,pibuwrStepsSeenRef.current)
+  }
   function onStunShot (dto: StunShotDTO) {
     if (!state || state.entities.has(dto.i)) return
     const shooter = state.players.players[dto.p]
@@ -740,6 +792,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('frank_life_used', onFrankLifeUsed)
     socket.on('round_result', onRoundResult)
     socket.on('wins_update', onWinsUpdate)
+    socket.on('pibuwr_prepare',onPibuwrPrepare)
+    socket.on('pibuwr_release',onPibuwrRelease)
+    socket.on('pibuwr_reject',onPibuwrReject)
+    socket.on('pibuwr_step',onPibuwrStep)
     socket.on('stun_shot', onStunShot)
     socket.on('stun_apply', onStunApply)
     socket.on('backtrack_offer', onBacktrackOffer)
@@ -749,6 +805,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('joselice_cleanse_reject', onJoseliceCleanseReject)
     socket.on('flex_edit_apply', onFlexEditApply)
     socket.on('flex_edit_reject', onFlexEditReject)
+    socket.on('leo_state',onLeoState)
+    socket.on('leo_reject',onLeoReject)
     socket.on('adriana_rotation_apply', onAdrianaRotationApply)
     socket.on('adriana_rotation_reject', onAdrianaRotationReject)
     socket.on('rian_gc_apply', onRianGcApply)
@@ -776,6 +834,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('frank_life_used', onFrankLifeUsed)
       socket.off('round_result', onRoundResult)
       socket.off('wins_update', onWinsUpdate)
+      socket.off('pibuwr_prepare',onPibuwrPrepare)
+      socket.off('pibuwr_release',onPibuwrRelease)
+      socket.off('pibuwr_reject',onPibuwrReject)
+      socket.off('pibuwr_step',onPibuwrStep)
       socket.off('stun_shot', onStunShot)
       socket.off('stun_apply', onStunApply)
       socket.off('backtrack_offer', onBacktrackOffer)
@@ -785,6 +847,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('joselice_cleanse_reject', onJoseliceCleanseReject)
       socket.off('flex_edit_apply', onFlexEditApply)
       socket.off('flex_edit_reject', onFlexEditReject)
+      socket.off('leo_state',onLeoState)
+      socket.off('leo_reject',onLeoReject)
       socket.off('adriana_rotation_apply', onAdrianaRotationApply)
       socket.off('adriana_rotation_reject', onAdrianaRotationReject)
       socket.off('rian_gc_apply', onRianGcApply)
@@ -862,18 +926,18 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
 
     const interval = setInterval(() => {
       const player = state.players.players[myself]
-      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex && !player?.isRian && !player?.isAdriana) return
+      if (!player?.isMamedes && !player?.isValkenedy && !player?.isJoselice && !player?.isFlex && !player?.isRian && !player?.isAdriana && !player?.isLeo) return
 
       // Também reflete a morte do personagem, que muta Player fora do React.
       setSkillActive(player.active)
       // Player é mutado pelo loop fora do React; publicar também as
       // transições booleanas, mesmo quando o contador continua em zero.
       setSkillPending(!!(player.backtrackPending||player.cleansePending||
-        player.flexPending||player.rianGcPending||player.adrianaPending))
-      setSkillHolding(!!(player.isValkenedy&&player.holding))
+        player.flexPending||player.rianGcPending||player.adrianaPending||player.leoPendingAt))
+      setSkillHolding(!!((player.isValkenedy||player.isLeo)&&player.holding))
 
       const now = Date.now()
-      const rotationLeft=player.isAdriana&&player.active?Math.max(0,player.adrianaRotationUntil-now):0
+      const rotationLeft=player.active?Math.max(0,player.isLeo?player.leoActiveUntil-now:player.isAdriana?player.adrianaRotationUntil-now:0):0
       setRotationRemaining(Math.ceil(rotationLeft/1000))
       setSkillRemaining(rotationLeft>0?0:Math.ceil(Math.max(0, player.skillReadyAt - now) / 1000))
       setStunRemaining(Math.ceil(Math.max(0, player.stunnedUntil - now) / 1000))
@@ -881,6 +945,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       if (player.isJoselice) setCleanseStatus(now<player.cleanseNoticeUntil?player.cleanseNotice:'')
       if (player.isFlex) setFlexStatus(now<player.flexNoticeUntil?player.flexNotice:'')
       if (player.isRian) setRianStatus(now<player.rianNoticeUntil?player.rianNotice:'')
+      if (player.isLeo) setLeoStatus(now<player.leoNoticeUntil?player.leoNotice:'')
       if (player.isAdriana) setAdrianaStatus(now<player.adrianaNoticeUntil?player.adrianaNotice:'')
     }, 150)
 
@@ -982,7 +1047,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   })}
 </RankingPanel>
 
-    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex || localPlayer?.isRian || localPlayer?.isAdriana) && (
+    {(localPlayer?.isMamedes || localPlayer?.isValkenedy || localPlayer?.isJoselice || localPlayer?.isFlex || localPlayer?.isRian || localPlayer?.isAdriana || localPlayer?.isLeo) && (
       <SkillButton
         type="button"
         $touch={touchEnabled}
@@ -990,15 +1055,16 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
         disabled={!skillActive || !localPlayer.active || skillRemaining > 0 ||
           (stunRemaining > 0 && !localPlayer.isJoselice) ||
           skillPending || skillHolding ||
-          (localPlayer.isAdriana && rotationRemaining>0)}
+          ((localPlayer.isAdriana||localPlayer.isLeo) && rotationRemaining>0)}
         onClick={() => {
           localPlayer.useCharacterSkill(state)
           setSkillPending(!!(localPlayer.backtrackPending||localPlayer.cleansePending||
-            localPlayer.flexPending||localPlayer.rianGcPending||localPlayer.adrianaPending))
+            localPlayer.flexPending||localPlayer.rianGcPending||localPlayer.adrianaPending||localPlayer.leoPendingAt))
+          if(localPlayer.isLeo)setLeoStatus(localPlayer.leoNotice)
           if(localPlayer.isAdriana)setAdrianaStatus(localPlayer.adrianaNotice)
           if(localPlayer.isRian)setRianStatus(localPlayer.rianNotice)
         }}
-        title={localPlayer.isAdriana
+        title={localPlayer.isLeo?'Guia Anônima: invisível por até 10s; colocar bomba encerra; 30s de recarga (E ou LB/L1)':localPlayer.isAdriana
           ? 'Rotação de Base: bombas diagonais por 8s, depois 15s de recarga (E ou LB/L1)'
           : localPlayer.isRian
           ? 'Garbage Collector: elimina TODAS as bombas ativas sem explosão; 25s de recarga (E ou LB/L1)'
@@ -1009,7 +1075,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
           : localPlayer.isValkenedy
             ? 'Backtracking de Valkenedy: retorna até 3s, recarga de 20s (E ou LB/L1)'
             : 'Habilidade de Mamedes: E no teclado ou LB/L1 no controle'}
-        aria-label={localPlayer.isAdriana
+        aria-label={localPlayer.isLeo?(rotationRemaining>0?'Guia Anônima ativa: '+rotationRemaining+' segundos':skillRemaining>0?'Guia Anônima: '+skillRemaining+' segundos de recarga':'Ativar Guia Anônima'):localPlayer.isAdriana
           ? (rotationRemaining>0 ? 'Rotação ativa: '+rotationRemaining+' segundos' : skillRemaining>0 ? 'Rotação de Base: '+skillRemaining+' segundos de recarga' : 'Ativar Rotação de Base')
           : skillRemaining > 0
           ? (localPlayer.isRian?'Garbage Collector':localPlayer.isFlex?'Editar Terreno':localPlayer.isJoselice?'Recurso Deferido':localPlayer.isValkenedy?'Backtracking':'Raio') +
@@ -1019,9 +1085,11 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
             localPlayer.isJoselice ? 'Remover todas as penalidades da Joselice' :
             localPlayer.isValkenedy ? 'Ativar Backtracking de Valkenedy' : 'Disparar raio de stun do Mamedes'}
       >
-        <strong>{localPlayer.isAdriana?'↗ ROTACIONAR':localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
-        <span>{localPlayer.isAdriana && rotationRemaining>0 ? 'ATIVO '+rotationRemaining+'s' :
+        <strong>{localPlayer.isLeo?'▣ GUIA ANÔNIMA':localPlayer.isAdriana?'↗ ROTACIONAR':localPlayer.isRian?'▤ LIMPAR':localPlayer.isFlex?'▣ EDITAR':localPlayer.isJoselice?'✓ DEFERIR':localPlayer.isValkenedy?'↶ VOLTAR 3s':'🌈 RAIO'}</strong>
+        <span>{localPlayer.isLeo&&rotationRemaining>0?'INVISÍVEL '+rotationRemaining+'s':localPlayer.isAdriana && rotationRemaining>0 ? 'ATIVO '+rotationRemaining+'s' :
           skillRemaining > 0 ? skillRemaining + 's' :
+          localPlayer.isLeo && skillPending ? 'ATIVANDO' :
+          localPlayer.isLeo && leoStatus ? leoStatus :
           localPlayer.isAdriana && skillPending ? 'ATIVANDO' :
           localPlayer.isAdriana && adrianaStatus ? adrianaStatus :
           localPlayer.isRian && skillPending ? 'VARRENDO' :

@@ -1,3 +1,4 @@
+import { resetLeo } from '~/leo'
 import { lobbyHost, resolveMapChoice, validMapChoice } from '#/mapSelection'
 import type { MapChoice } from '#/mapSelection'
 import { initializeFieldRound } from '~/field'
@@ -16,6 +17,7 @@ import { beginRankingRound } from '~/ranking'
 import { initializeBacktrackingForSocket } from '~/backtracking'
 import { initializeFlexBoard } from '~/flex'
 import { initializeRianRound } from '~/rian'
+import { initializePibuwrRound } from '~/pibuwr'
 
 const CAFETERIA_STAGE = 2
 const SLOW_FLOOR_COUNT = 12
@@ -69,6 +71,7 @@ export function startGameFactory (
     p.data.rianGcReadyAt = 0
     p.data.adrianaRotationUntil = 0
     p.data.adrianaReadyAt = 0
+    resetLeo(p)
     p.data.flexFacing = 'D'
     p.data.stunnedUntil = 0
     p.data.pendingKickImpacts = new Set<string>()
@@ -96,6 +99,7 @@ export function startGameFactory (
 
   // Inicializa o acompanhamento de vitórias da rodada
   beginRankingRound(roomId, playerIds, state)
+  initializePibuwrRound(roomId,playerIds.map(id=>io.sockets.sockets.get(id) as Socket|undefined).filter((p):p is Socket=>!!p))
   initializeFieldRound(roomId,state.stage,playerIds)
 
   return { roomId, players, state }

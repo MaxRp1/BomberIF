@@ -1,3 +1,5 @@
+import { revealLeo } from '~/leo'
+import { LEO_SPRITE_ID } from '#/leo'
 import { combatPlace,combatKick,combatHold,combatFling,combatPickup,combatOtherDefeat,combatActionAllowed,combatMovementAllowed } from '~/combatSocket'
 import { acceptCombatEpoch } from '~/rian'
 import { VICTOR_SPRITE_ID, stampVictorFuse } from '#/victor'
@@ -15,15 +17,18 @@ import { cachePositivePickup } from '#/adrianoCache'
 import { registerRianBomb } from '~/rian'
 import type { AdrianoCacheShareDTO, BonusCollectedDTO } from '#/dto'
 import { isVolatileMovement } from '#/network'
+import { PIBUWR_SPRITE_ID } from '#/pibuwr'
+import { pibuwrPreparing,updatePibuwrPickup } from '~/pibuwr'
 
 function isStunned(socket: Socket) {
   return socket.data.stunnedUntil > Date.now()
 }
 
 export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
-  if (!dto || isStunned(socket)) return
+  if (!dto || isStunned(socket) || pibuwrPreparing(socket)) return
   if(socket.data.combatAuthority&&!combatMovementAllowed(socket))return
   if ((dto.m!==0&&dto.m!==1)||(dto.h!==0&&dto.h!==1)||!['U','D','L','R'].includes(dto.s)) return
+  if(socket.data.spriteId===PIBUWR_SPRITE_ID&&dto.h!==0)return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return
   if (!backtrackingMoveEpochAllowed(socket,dto.q) || socket.data.backtrackPending) return
@@ -42,14 +47,17 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 }
 
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
+  // Pibuwr nunca registra bombas próprias, inclusive por pedido forjado.
+  if(socket.data.spriteId===PIBUWR_SPRITE_ID)return
   if(socket.data.combatAuthority){if(acceptCombatEpoch(socket,dto))combatPlace(socket,dto);return}
   if (isStunned(socket)) {
-    if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID) && typeof dto?.i==='string')
+    if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID||socket.data.spriteId===LEO_SPRITE_ID) && typeof dto?.i==='string')
       socket.emit('rian_bomb_reject',{id:dto.i})
     return
   }
   if (!dto || !Array.isArray(dto.a)) return
   if (!registerRianBomb(socket,dto)) return
+  revealLeo(io,socket,'bomb')
   stampAdrianaBomb(socket,dto)
   stampVictorFuse(dto,socket.data.spriteId)
   onFlexBombPlaced(socket,dto.i,dto.a,dto.victorFuseMs)
@@ -58,6 +66,7 @@ export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
 }
 
 export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
+  if(pibuwrPreparing(socket))return
   if(socket.data.combatAuthority){combatKick(socket,dto);return}
   const roomId = socket.data.roomId
   if (!dto || typeof dto.i !== 'string' || !dto.i || !['U','D','L','R'].includes(dto.s)) return
@@ -81,6 +90,7 @@ export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
       socket.data.stunnedUntil ?? 0,
       Date.now() + KICK_VIRUS_STUN_MS
     )
+    revealLeo(io,socket,'stun')
     const stun:KickStunDTO = {p:socket.data.index}
     io.to(roomId).emit('kick_stun', stun)
   }
@@ -105,7 +115,9 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
   if(socket.data.combatAuthority){combatHold(socket,dto);return}
-  if (isStunned(socket)) return
+  if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
+  if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
+  revealLeo(io,socket,'hold')
   socket.data.backtrackHolding=true
   // Bombas podem detonar enquanto são carregadas, sem evento de liberação.
   // Limite de segurança evita bloquear a habilidade para sempre.
@@ -116,7 +128,9 @@ export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
   if(socket.data.combatAuthority){combatFling(socket,dto);return}
-  if (isStunned(socket)) return
+  if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
+  if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
+  revealLeo(io,socket,'fling')
   socket.data.backtrackHolding=false
   socket.data.backtrackHoldingUntil=0
   dto.p = socket.data.index
@@ -130,6 +144,8 @@ export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
   // ainda presente no mapa, e próximo do próprio jogador que solicitou.
   const picked=onFlexBonusPicked(socket,dto.a,dto.revision)
   if(!picked)return
+  // Upgrades do ataque alternativo são derivados da coleta exclusiva.
+  updatePibuwrPickup(socket,picked.bonus.b,picked.bonus.mutation)
   const roomId=socket.data.roomId
   const confirmation:BonusCollectedDTO={
     roomId,a:dto.a,p:socket.data.index,sequence:picked.sequence,

@@ -1,3 +1,4 @@
+import { pibuwrLocked } from './pibuwr'
 import { VICTOR_SPRITE_ID, VictorFuseMs, bombFuseDuration } from '#/victor'
 import { diagonalHitsTile, traceDiagonalBlast, RotationTile } from '#/adriana'
 import { BOMB_MOVE, BOMB_SPEED, OVERCLOCK_DETONATION_MULTIPLIER, TILE_SIZE } from '#/constants'
@@ -643,7 +644,7 @@ function tick (this:Bomb, state:GameState) {
         // Buff: segurar Espaço ao esbarrar em bomba adversária no chão.
         if (localPlayer.isSpaceHeld && localPlayer.holdMutation === 'buff' &&
             localPlayer.takeBomb(this, state)) return
-        if (localPlayer.kick && Date.now() >= localPlayer.stunnedUntil) {
+        if (localPlayer.kick && Date.now() >= localPlayer.stunnedUntil && !pibuwrLocked(localPlayer.pibuwr)) {
           const mode = localPlayer.kickMutation
           const started = this.startMove(localPlayer.side, state, mode, localPlayer.index)
           if (started) {

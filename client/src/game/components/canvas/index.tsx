@@ -13,6 +13,8 @@ import { ADRIANO_SPRITE_ID } from '#/adrianoCache'
 import { RIAN_SPRITE_ID, RIAN_GC_FLASH_MS } from '#/rian'
 import { AdrianoCacheShareDTO, RianGcApplyDTO, RianGcRejectDTO, RianBombRejectDTO, BacktrackApplyDTO, BacktrackOfferDTO, BacktrackRejectDTO, FlexEditApplyDTO, FlexEditRejectDTO, FlingBombDTO, FrankLifeUsedDTO, HoldBombDTO, IhmResultDTO, JoseliceCleanseApplyDTO, JoseliceCleanseRejectDTO, KickImpactDTO, KickStunDTO, KillDTO, MoveBombDTO, MoveDTO, PlaceBombDTO, RoundResultDTO, StartGameDTO, StunApplyDTO, StunShotDTO } from '#/dto'
 import { BlocksFactory, applyFlexRemoval } from '~/game/entities/block'
+import { applyPibuwrPrepare,applyPibuwrRelease,applyPibuwrReject,applyPibuwrStep,drawPibuwrPreview,drawPibuwrHud } from '~/game/entities/pibuwr'
+import type { PibuwrPrepareDTO,PibuwrReleaseDTO,PibuwrRejectDTO,PibuwrStepDTO } from '#/pibuwr'
 import { confirmBonusCollection } from '~/game/entities/bonus'
 import type { BonusCollectedDTO } from '#/dto'
 import { Bomb, BombFactory } from '~/game/entities/bomb'
@@ -99,6 +101,7 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const readyEmittedRef = useRef(false)
   const introModeRef = useRef<LabIntroMode|null>(null)
   const fieldIntroRef=useRef(false)
+  const pibuwrStepsSeenRef=useRef(new Set<string>())
   const timeRef = useRef<{endGame:NodeJS.Timeout|undefined, gameLoop:NodeJS.Timer|undefined}>({endGame:undefined, gameLoop:undefined})
   const [context, setContext] = useState<CanvasRenderingContext2D>()
   const [state, setState] = useState<GameState>()
@@ -166,6 +169,7 @@ function render () {
   state?.slowFloors.render(context)
   state?.blocks.render(context, state)
   renderExplosionPreview(context!, state!)
+  if(state)drawPibuwrPreview(context,state)
   // Cola de Prova aparece somente no canvas do Arthur local, inclusive após o tutorial.
   if (state) renderArthurHiddenBonuses(context, state)
 
@@ -184,6 +188,7 @@ function render () {
     drawAdrianoCache(context,state,Date.now())
     drawRianGarbage(context,state,Date.now())
     if(state.stage.name===FIELD_STAGE)drawFieldVisual(context,fieldVisualRef.current)
+    drawPibuwrHud(context,state.players.myself)
     const now=Date.now()
     for(const p of state.players.players){
       if(!p.active||!p.isAdriana||now>=p.adrianaRotationUntil)continue
@@ -206,6 +211,7 @@ function startGame (dto:StartGameDTO) {
   fieldVisualRef.current=newFieldVisual()
   cacheEventsSeenRef.current.clear()
   pickupEventsSeenRef.current.clear()
+  pibuwrStepsSeenRef.current.clear()
   rianEpochRef.current=0
   setGarbageEpoch(0)
   setMovementEpoch(0)
@@ -237,6 +243,7 @@ function startGame (dto:StartGameDTO) {
 
   setState({
     ...dto.state,
+    roomId:dto.roomId,
     blocks: BlocksFactory(dto.state.blocks),
     entities: EntitiesFactory(),
     players: PlayersFactory(dto.players),
@@ -607,6 +614,25 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   // O disparo só é criado quando o servidor confirmar a habilidade.
+  function onPibuwrPrepare(dto:PibuwrPrepareDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const player=state.players.players[dto.p]
+    if(player)applyPibuwrPrepare(player,dto)
+  }
+  function onPibuwrRelease(dto:PibuwrReleaseDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const player=state.players.players[dto.p]
+    if(player)applyPibuwrRelease(player,dto)
+  }
+  function onPibuwrReject(dto:PibuwrRejectDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    const player=state.players.myself
+    if(player)applyPibuwrReject(player,dto)
+  }
+  function onPibuwrStep(dto:PibuwrStepDTO){
+    if(!state||finishedRef.current||dto?.roomId!==roomIdRef.current)return
+    applyPibuwrStep(state,dto,pibuwrStepsSeenRef.current)
+  }
   function onStunShot (dto: StunShotDTO) {
     if (!state || state.entities.has(dto.i)) return
     const shooter = state.players.players[dto.p]
@@ -725,6 +751,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     socket.on('frank_life_used', onFrankLifeUsed)
     socket.on('round_result', onRoundResult)
     socket.on('wins_update', onWinsUpdate)
+    socket.on('pibuwr_prepare',onPibuwrPrepare)
+    socket.on('pibuwr_release',onPibuwrRelease)
+    socket.on('pibuwr_reject',onPibuwrReject)
+    socket.on('pibuwr_step',onPibuwrStep)
     socket.on('stun_shot', onStunShot)
     socket.on('stun_apply', onStunApply)
     socket.on('backtrack_offer', onBacktrackOffer)
@@ -759,6 +789,10 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('frank_life_used', onFrankLifeUsed)
       socket.off('round_result', onRoundResult)
       socket.off('wins_update', onWinsUpdate)
+      socket.off('pibuwr_prepare',onPibuwrPrepare)
+      socket.off('pibuwr_release',onPibuwrRelease)
+      socket.off('pibuwr_reject',onPibuwrReject)
+      socket.off('pibuwr_step',onPibuwrStep)
       socket.off('stun_shot', onStunShot)
       socket.off('stun_apply', onStunApply)
       socket.off('backtrack_offer', onBacktrackOffer)

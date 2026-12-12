@@ -16,6 +16,7 @@ import { beginRankingRound } from '~/ranking'
 import { initializeBacktrackingForSocket } from '~/backtracking'
 import { initializeFlexBoard } from '~/flex'
 import { initializeRianRound } from '~/rian'
+import { initializePibuwrRound } from '~/pibuwr'
 
 const CAFETERIA_STAGE = 2
 const SLOW_FLOOR_COUNT = 12
@@ -96,6 +97,7 @@ export function startGameFactory (
 
   // Inicializa o acompanhamento de vitórias da rodada
   beginRankingRound(roomId, playerIds, state)
+  initializePibuwrRound(roomId,playerIds.map(id=>io.sockets.sockets.get(id) as Socket|undefined).filter((p):p is Socket=>!!p))
   initializeFieldRound(roomId,state.stage,playerIds)
 
   return { roomId, players, state }

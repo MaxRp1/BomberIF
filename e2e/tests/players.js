@@ -50,7 +50,7 @@ const test = base.extend({
       page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
         if (typeof payload !== 'string' || !payload.startsWith('42[')) return
         const [name, data] = JSON.parse(payload.slice(2))
-        if (['ready', 'pb', 'nb', 'rian_gc_apply', 'frank_life_used'].includes(name)) events.push({ name, data })
+        if (['ready', 'pb', 'nb', 'rian_gc_apply', 'frank_life_used', 'pibuwr_prepare', 'pibuwr_release', 'pibuwr_step', 'pibuwr_reject'].includes(name)) events.push({ name, data })
       }))
       await page.goto(origin + '/BomberIF/' + (code ? '?lobby=' + encodeURIComponent(code) : ''))
       const room = page.getByRole('button', { name: /Copiar código da sala/ })

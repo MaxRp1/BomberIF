@@ -12,12 +12,13 @@ export default function HelpPage () {
 
           <p>
             BomberIF é um jogo multiplayer online onde até 4 jogadores competem
-            na arena usando bombas para jubilar adversários.
+            na arena usando bombas (ou as ondas sonoras de Pibuwr) para jubilar adversários.
           </p>
 
           <img src={`${process.env.PUBLIC_URL}/images/help/11.png`} />
 
           <p><strong>Personagens jogáveis disponíveis até o momento</strong></p>
+          <p><strong>Pibuwr — Distorção:</strong> substitui bombas por ondas sonoras direcionais. Prepare o acorde com Espaço por 0,5s; cada carga retorna em 3s. Bomba Extra aumenta cargas, Função Linear aumenta alcance, e Troca de Dados não tem efeito.</p>
 
           <img src={`${process.env.PUBLIC_URL}/images/help/20.png`} />
           <strong>Ícones das bombas disponíveis</strong>

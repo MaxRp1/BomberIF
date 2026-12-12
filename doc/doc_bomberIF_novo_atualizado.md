@@ -1,3 +1,10 @@
+## Centralização de explosões — fase 3A: orquestração de rodada (11/12/2026)
+
+- `shared/combat.ts`: contrato versionado de saída do servidor (sala, sequência, bombas, raios, terreno com revisão, cancelamentos, Frank, derrotas e estoque). Ainda não publicado no Socket.IO.
+- `server/src/combatRound.ts`: combina inventário, física, geometria e terreno injetado em uma única instância por rodada. Colocação deriva a casa do jogador e o alcance do estoque; chute/carregamento exigem contato e habilidade adquirida; arremesso exige carregador; timers e impactos são resolvidos pelo relógio do servidor. Confirmações são agrupadas e numeradas. Destruição e queima usam a mesma grade, sem queimar bônus recém-revelado no lote. Consulta dano por 500 ms, decide Frank/Firewall e devolve estoque. Integra chuva/empurrão do Campo, cancelamento do Rian e cancelamento por casa para futura morte súbita.
+- `server/test/combatRound.test.ts`: 15 testes de integração dos módulos, com relógio e terreno determinísticos. CI pendente nesta revisão. Ainda faltam o adaptador Socket.IO, validação do ciclo de vida real, terreno Flex e sincronização do cliente; nenhuma partida ativa mudou. GDD preservado.
+- Decisões provisórias: limite de 120 passos de recuperação em atraso do loop; detonação durante wrap usa tile válido mais próximo; cancelamento de bomba atingida por parede súbita sem dano. Revisar contra gameplay e áudio/tempo da morte súbita antes de ativar. A autoridade sobre posições dos jogadores continua parcial, baseada nos snapshots recebidos.
+
 ## Centralização das explosões no servidor — fase 2: inventário e física isolados (11/12/2026)
 
 - CI da fase 1 no commit `06a255c`: [validação 48862340799](https://github.com/MaxRp1/BomberIF/actions/runs/48862340799), 17/17 novos testes e todas as suítes do servidor e cliente aprovadas, typecheck/builds aprovados (avisos frontend); [E2E 48862340845](https://github.com/MaxRp1/BomberIF/actions/runs/48862340845), 4/4 aprovados. Job de publicação ignorado. Os E2E ainda exercitam a implementação legada, pois o núcleo não está ligado aos sockets.

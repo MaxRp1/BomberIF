@@ -1,3 +1,4 @@
+import { initializeCombatRoom,startCombatWhenReady } from '~/combatSocket'
 import { validMapChoice } from '#/mapSelection'
 import type { MapChoice } from '#/mapSelection'
 import { startFieldWhenReady } from '~/field'
@@ -166,6 +167,7 @@ export function onReady (io:Server, socket:Socket) {
   if (!roomId || !socket.rooms.has(roomId) || socket.data.backtrackRoundReady) return
   socket.data.backtrackRoundReady=true
   io.to(roomId).emit('ready')
+  startCombatWhenReady(io,roomId)
   startFieldWhenReady(io,roomId)
 }
 
@@ -233,7 +235,9 @@ async function lobbyToRoom (io : Server, socket : Socket, players : Socket[], ch
     return socket.emit('error', ERRORS.CREATE_ROOM_FAILED)
   }
   await enterRoom(roomId, players)
-  return io.to(roomId).emit('start_game', startGameFactory(io, roomId, choice))
+  const dto=startGameFactory(io,roomId,choice)
+  if(dto)initializeCombatRoom(io,dto)
+  return io.to(roomId).emit('start_game',dto)
 }
 
 async function enterRoom (roomId : string, players : Socket[]) {
@@ -251,7 +255,9 @@ async function findRoom (io : Server, players : Socket[]) {
       size += players.length
       await enterRoom(roomId, players)
       if (size === MAX_PLAYERS) {
-        io.to(roomId).emit('start_game', startGameFactory(io, roomId))
+        const dto=startGameFactory(io,roomId)
+        if(dto)initializeCombatRoom(io,dto)
+        io.to(roomId).emit('start_game',dto)
       }
       else {
         rooms.set(roomId, size)

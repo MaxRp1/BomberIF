@@ -303,7 +303,7 @@ function KillBonus (props:BonusProps) : BonusEffect {
     collect: (state:GameState) => {
       // No Lab, o servidor resolve o IHM junto da coleta confirmada.
       // Campo e Refeitório mantêm a morte imediata original.
-      if (state.stage.name !== LABORATORY_STAGE) state.players.myself!.kill(true)
+      if (state.combatProtocol!==1&&state.stage.name !== LABORATORY_STAGE) state.players.myself!.kill(true)
     },
     render: (context:CanvasRenderingContext2D) => {
       renderBonusSprite(context, props, 112)

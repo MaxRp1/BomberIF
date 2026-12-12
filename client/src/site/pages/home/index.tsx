@@ -64,10 +64,13 @@ const handleMyself = useCallback((index: number) => {
   // CORREÇÃO DO BUG: Array de dependências adicionado para evitar race conditions
   // na escuta dos eventos 'open_game' e 'myself'.
   useEffect(() => {
+    const disconnect=()=>{setShowGame(false);setMyself(null)}
+    socket.on('disconnect',disconnect)
     socket.on('open_game', handleOpenGame)
     socket.on('myself', handleMyself)
     
     return () => {
+      socket.off('disconnect',disconnect)
       socket.off('open_game', handleOpenGame)
       socket.off('myself', handleMyself)
     }

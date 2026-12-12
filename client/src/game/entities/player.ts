@@ -22,7 +22,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitMovementSnapshot, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
+import { emitCombatForfeit,emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitMovementSnapshot, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -362,7 +362,7 @@ function getAxes (this:Player) : [number, number] {
 }
 
 function addInputListener (this:Player, state:GameState) {
-  this.onVisibilityChange = () => onVisibilityChange.call(this)
+  this.onVisibilityChange = () => onVisibilityChange.call(this,state)
   document.addEventListener('visibilitychange', this.onVisibilityChange)
   this.onWindowBlur = () => clearInputOnBlur.call(this)
   window.addEventListener('blur', this.onWindowBlur)
@@ -393,9 +393,12 @@ function clearInputOnBlur (this:Player) {
   this.refreshMovement()
 }
 
-function onVisibilityChange (this:Player) {
+function onVisibilityChange (this:Player,state:GameState) {
   if (document.hidden) clearInputOnBlur.call(this)
-  if (document.hidden && this.active) this.kill(true)
+  if (document.hidden && this.active) {
+    if(state.combatProtocol===1&&state.roomId)emitCombatForfeit(state.roomId)
+    else this.kill(true)
+  }
 }
 
 function keydownListener (this:Player, event:KeyboardEvent, state:GameState) {
@@ -961,6 +964,12 @@ function placeBomb (this:Player, state:GameState) {
   const axes = this.getAxes()
   const block = state.blocks.getBlock(axes)
   if (block) return
+  if(state.combatProtocol===1){
+    sendPlayerPosition(this,true)
+    emitPlaceBomb({i:'O'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),
+      p:this.index,a:axes,r:0,x:0,y:0})
+    return
+  }
   this.bombs--
   const bomb = BombFactory({
     axes,
@@ -999,6 +1008,14 @@ function takeBomb (this:Player, bomb:Bomb, state:GameState): boolean {
   // Contato real: bombas remotas podem não existir como bloco no mapa local.
   if (!isCollidingForced(this, bomb)) return false
 
+  if(state.combatProtocol===1){
+    const now=Date.now()
+    if(now-(bomb.lastCombatActionAt??0)<150)return true
+    bomb.lastCombatActionAt=now
+    sendPlayerPosition(this,true)
+    emitHoldBomb({i:bomb.id,p:this.index})
+    return true
+  }
   this.holding = 1
   this.bombId = bomb.id
   sendPlayerPosition(this,true)
@@ -1035,6 +1052,10 @@ function holdBomb (this:Player, state:GameState) {
 function flingBomb (this:Player, state:GameState) {
   if(this.pibuwr)return
   const bomb = state.entities.get(this.bombId) as Bomb | undefined
+  if(state.combatProtocol===1){
+    if(bomb?.armed&&bomb.holding){sendPlayerPosition(this,true);emitFlingBomb({i:bomb.id,p:this.index,s:this.side,x:0,y:0})}
+    return
+  }
   this.holding = 0
   this.bombId = ''
   // A bomba pode ter explodido enquanto estava sendo carregada.
@@ -1151,9 +1172,9 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
 
   playKillSound()
 
+  if(this.myself)this.removeGamepadSupport?.()
   if (!emit) return
 
-  this.removeGamepadSupport()
   emitKill({p:this.index})
 }
 

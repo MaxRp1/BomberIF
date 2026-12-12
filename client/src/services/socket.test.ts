@@ -1,15 +1,17 @@
 import type { MoveDTO } from '#/dto'
 import { emitMove, emitMovementSnapshot, emitNullifyBlock, emitPlaceBomb,
-  setGarbageEpoch, setMovementEpoch, socket } from './socket'
+  setGarbageEpoch, setMovementEpoch, setCombatRoom, emitCombatForfeit, socket } from './socket'
 
 jest.mock('socket.io-client',()=>({
   __esModule:true,
-  default:jest.fn(()=>({emit:jest.fn(),volatile:{emit:jest.fn()}}))
+  default:jest.fn(()=>({connected:true,emit:jest.fn(),volatile:{emit:jest.fn()}}))
 }))
 
 const movement:MoveDTO={h:0,m:1,p:0,s:'R',x:65,y:57,v:1}
 beforeEach(()=>{
   jest.clearAllMocks()
+  setCombatRoom(undefined)
+  ;(socket as any).connected=true
   setMovementEpoch(3)
   setGarbageEpoch(2)
 })
@@ -43,4 +45,15 @@ test('posição e bomba permanecem ordenadas e preservam suas gerações',()=>{
     ['mv',{...movement,q:3}],['pb',{...bomb,gcEpoch:2}]
   ])
   expect(socket.volatile.emit).not.toHaveBeenCalled()
+})
+
+test('comandos v1 incluem a rodada e não são enfileirados desconectados',()=>{
+  setCombatRoom('arena-a')
+  emitMove(movement);emitNullifyBlock({a:[3,3]});emitCombatForfeit('arena-b');emitCombatForfeit('arena-a')
+  expect((socket.emit as jest.Mock).mock.calls).toEqual([
+    ['mv',{...movement,q:3,roomId:'arena-a'}],['nb',{a:[3,3],roomId:'arena-a'}],['combat_forfeit',{roomId:'arena-a'}]
+  ])
+  ;(socket as any).connected=false
+  emitMove(movement);emitMovementSnapshot(movement);emitNullifyBlock({a:[3,3]});emitCombatForfeit('arena-a')
+  expect(socket.emit).toHaveBeenCalledTimes(3);expect(socket.volatile.emit).not.toHaveBeenCalled()
 })

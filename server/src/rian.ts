@@ -1,3 +1,4 @@
+import { combatBombIds,combatCancelAll,combatActionAllowed } from '~/combatSocket'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import type { PlaceBombDTO, RianGcApplyDTO, RianGcRejectDTO } from '#/dto'
@@ -42,7 +43,14 @@ export function registerRianBomb(socket:Socket,dto:PlaceBombDTO):boolean {
   return true
 }
 
+export function acceptCombatEpoch(socket:Socket,dto:PlaceBombDTO):boolean {
+  const round=rounds.get(socket.data.roomId)
+  if(round&&socket.connected&&socket.rooms.has(socket.data.roomId)&&isFreshGarbageEpoch(dto?.gcEpoch,round.epoch))return true
+  if(typeof dto?.i==='string')socket.emit('rian_bomb_reject',{id:dto.i})
+  return false
+}
 export function onRianBombResolved(socket:Socket,id:unknown):void {
+  if(socket.data.combatAuthority)return
   const roomId=socket.data.roomId
   const round=rounds.get(roomId)
   if(!round||!socket.rooms.has(roomId)||typeof id!=='string')return
@@ -83,12 +91,14 @@ export function onRianGarbageCollect(io:Server,socket:Socket):void{
     reject(socket,'cooldown',readyAt-now)
     return
   }
-  if(!canGarbageCollect(round.bombs.size>0)){
+  if(socket.data.combatAuthority&&!combatActionAllowed(socket,now)){reject(socket,'unavailable');return}
+  const ids=socket.data.combatAuthority?(combatBombIds(roomId)??[]):[...round.bombs.keys()]
+  if(!canGarbageCollect(ids.length>0)){
     reject(socket,'empty')
     return
   }
 
-  const removedIds=[...round.bombs.keys()]
+  const removedIds=ids
   round.bombs.clear()
   round.epoch++
   // Recurso de Flex: permitir criar blocos sobre as casas de bombas
@@ -103,5 +113,6 @@ export function onRianGarbageCollect(io:Server,socket:Socket):void{
     roomId,p:socket.data.index,epoch:round.epoch,
     cooldownMs:RIAN_GC_COOLDOWN_MS,bombIds:removedIds
   }
+  if(socket.data.combatAuthority)combatCancelAll(roomId,now)
   io.to(roomId).emit('rian_gc_apply',dto)
 }

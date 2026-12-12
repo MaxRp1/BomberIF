@@ -31,6 +31,7 @@ test('quatro arenas desenham a mesma bomba e aplicam o Garbage Collector de Rian
     await expect.poll(() => events.find(e => e.name === 'rian_gc_apply')?.data.bombIds)
       .toEqual([host.events.find(e => e.name === 'pb').data.i])
     await expect.poll(() => sprite(page, 'bombs/', 16, 16)).toBe(false)
+    expect(events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.canceled)).toEqual([host.events.find(e=>e.name==='pb').data.i])
   }
 })
 
@@ -59,6 +60,10 @@ test('movimento remoto, explosão, vida de Frank e coleta única nos dois client
     await expect.poll(() => sprite(page, 'bonus/', 48, 16)).toBe(false)
     expect(events.filter(e => e.name === 'nb')).toEqual([pickup])
     expect(events.filter(e => e.name === 'frank_life_used')).toHaveLength(1)
+    const blasts=events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.blasts)
+    expect(blasts).toHaveLength(1)
+    expect(blasts[0].id).toBe(frank.events.find(e=>e.name==='pb').data.i)
+    expect(events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.frank)).toEqual([0])
   }
 })
 
@@ -87,4 +92,54 @@ test('a rodada espera o último carregamento e preserva o lobby de outra sala', 
   await expect(skill).toBeEnabled()
   await expect.poll(() => guest.events.filter(e => e.name === 'ready').length).toBe(2)
   expect(outsider.events).toEqual([])
+})
+
+test('quatro navegadores recebem exatamente o mesmo lote de explosão; outra sala não recebe', async ({ players }) => {
+  const host=await players('Gabi')
+  const group=[host]
+  for(const nick of ['Bruna','Joao','Allana'])group.push(await players(nick,host.code))
+  await character(host.page,'Frank')
+  const outside=await players('Rival')
+  await start(group)
+  await host.page.keyboard.press('Space')
+  for(const p of group)await expect.poll(()=>p.events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.blasts).length).toBe(1)
+  const result=host.events.find(e=>e.name==='combat_update'&&e.data.blasts.length)
+  expect(result.data.frank).toEqual([0])
+  expect(result.data.stock).toContainEqual({p:0,available:1})
+  for(const p of group){
+    expect(p.events.find(e=>e.name==='combat_update'&&e.data.blasts.length)).toEqual(result)
+    expect(p.events.filter(e=>e.name==='frank_life_used')).toHaveLength(1)
+  }
+  expect(outside.events.filter(e=>e.name==='combat_update')).toEqual([])
+})
+
+test('eliminação por bomba e resultado são confirmados pelo servidor nas duas telas',async({players})=>{
+  const host=await players('Gabi'),guest=await players('Bruna',host.code)
+  await character(host.page,'Mamedes')
+  await character(guest.page,'Adriana')
+  await start([host,guest])
+  await host.page.keyboard.press('Space')
+  for(const {events} of [host,guest]){
+    await expect.poll(()=>events.find(e=>e.name==='combat_update'&&e.data.defeated.includes(0))?.data.defeated).toEqual([0])
+    await expect.poll(()=>events.find(e=>e.name==='round_result')?.data)
+      .toMatchObject({outcome:'victory',winner:{index:1}})
+    expect(events.filter(e=>e.name==='kl'&&e.data.p===0)).toHaveLength(1)
+    expect(events.filter(e=>e.name==='round_result')).toHaveLength(1)
+  }
+  expect(host.events.find(e=>e.name==='round_result')).toEqual(guest.events.find(e=>e.name==='round_result'))
+})
+test('servidor recusa conexão Socket.IO de versão incompatível',async({players})=>{
+  const {page}=await players('Version')
+  const message=await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const ws=new WebSocket('ws://127.0.0.1:3000/socket.io/?EIO=4&transport=websocket')
+    const timeout=setTimeout(()=>{ws.close();reject(new Error('timeout de handshake'))},5000)
+    ws.onerror=()=>{clearTimeout(timeout);reject(new Error('erro de transporte'))}
+    ws.onmessage=({data})=>{
+      if(data.startsWith('0'))ws.send('40{"combatProtocol":0}')
+      else if(data.startsWith('44')){
+        clearTimeout(timeout);resolve(JSON.parse(data.slice(2)).message);ws.close()
+      }else if(data==='2')ws.send('3')
+    }
+  }))
+  expect(message).toBe('COMBAT_PROTOCOL_MISMATCH')
 })

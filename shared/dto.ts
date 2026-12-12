@@ -26,6 +26,7 @@ export interface DisconnectedDTO {
 }
 
 export interface FlingBombDTO {
+  roomId?:string // obrigatório em pedidos de combate v1
   i : string // bomb id
   p : number // player index
   s : SIDES  // bomb side
@@ -99,6 +100,7 @@ export interface SlowFloorDTO {
 }
 
 export interface GameStateDTO {
+  combatProtocol?: 1 // cliente e servidor devem usar a mesma versão
   blast  : number
   blocks : (BlockDTO|null)[][]
   bomb   : number
@@ -109,6 +111,7 @@ export interface GameStateDTO {
 }
 
 export interface HoldBombDTO {
+  roomId?:string // obrigatório em pedidos de combate v1
   i : string // bomb id
   p : number // player index
   mutation ?: 'buff'|'virus' // Modificador de velocidade do carregador
@@ -177,6 +180,7 @@ export interface LobbyWinsUpdateDTO {
 }
 
 export interface MoveBombDTO {
+  roomId?:string // obrigatório em pedidos de combate v1
   i : string // bomb id
   p : number // índice de quem CHUTOU (não necessariamente dono da bomba)
   s : SIDES  // direção do chute
@@ -195,6 +199,7 @@ export interface KickStunDTO {
 }
 
 export interface MoveDTO {
+  roomId?:string // obrigatório em pedidos de combate v1
   h : 0|1    // if player is holding
   m : 0|1    // if player is moving
   p : number // player index
@@ -207,6 +212,7 @@ export interface MoveDTO {
 }
 
 export interface NullifyBlockDTO {
+  roomId?:string // obrigatório em pedidos de combate v1
   a : [number, number] // block axes
   revision?: number // revisão do bloco que originou o item
 }
@@ -278,6 +284,7 @@ export interface AdrianaRotationDTO {
 }
 
 export interface PlaceBombDTO {
+  roomId?:string // obrigatório em pedidos de combate v1
   victorFuseMs ?: number // sorteado pelo servidor uma vez por bomba de Victor
   diagonal ?: boolean // definido pelo servidor ao colocar a bomba
   gcEpoch ?: number // geração da limpeza de Rian: rejeita PB atrasado

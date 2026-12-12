@@ -250,7 +250,7 @@ function renderAndDestroy (this:Block, context:CanvasRenderingContext2D, state:G
     if (Date.now() > this.destroyTime) {
       // A explosão é simulada em cada navegador; o servidor acompanha
       // a revisão do bloco para não sobrescrever edições posteriores.
-      emitFlexTerrainDestroyed(this.axes,this.flexVersion ?? 0)
+      if(state.combatProtocol!==1)emitFlexTerrainDestroyed(this.axes,this.flexVersion ?? 0)
       state.blocks.destroyBlock(this.axes)
     }
     else {

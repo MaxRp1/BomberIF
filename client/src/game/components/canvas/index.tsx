@@ -1,4 +1,6 @@
 import type { LeoStateDTO } from '#/leo'
+import type { CombatUpdateDTO,CombatWallDTO } from '#/combat'
+import { applyCombatUpdate,applyCombatWall,drawCombatWall,newWallVisual } from '~/game/util/combat'
 import { FIELD_STAGE, FieldWarningDTO, FieldImpactDTO, FieldOvertimeDTO } from '#/field'
 import { newFieldVisual, acceptFieldWarning, applyFieldImpact, drawFieldVisual } from '~/game/util/field'
 import { VICTOR_SPRITE_ID, confirmedVictorFuse } from '#/victor'
@@ -28,7 +30,7 @@ import { TimerFactory } from '~/game/entities/timer'
 import { playBombSound } from '~/game/sound/bomb'
 import { playWinSound, stopWinSound } from '~/game/sound/win'
 import { Assets } from '~/game/util/assets'
-import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setGarbageEpoch, setMovementEpoch, socket } from '~/services/socket'
+import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setGarbageEpoch, setMovementEpoch, setCombatRoom, socket } from '~/services/socket'
 import { Pairing, SkillButton, Timer } from './style'
 import { SlowFloorsFactory } from '~/game/entities/slowFloor'
 import { renderExplosionPreview } from '~/game/util/explosionPreview'
@@ -95,6 +97,8 @@ export default function Canvas ({myself, style, setShowGame, touchEnabled, touch
   const pickupEventsSeenRef = useRef<Set<number>>(new Set())
   const rianEpochRef = useRef(0)
   const roomIdRef = useRef('')
+  const combatSeqRef=useRef(0)
+  const combatWallRef=useRef(newWallVisual())
   const fieldVisualRef=useRef(newFieldVisual())
   const finishedRef = useRef(false)
   const assetsReadyRef = useRef(false)
@@ -191,6 +195,7 @@ function render () {
     drawRianGarbage(context,state,Date.now())
     if(state.stage.name===FIELD_STAGE)drawFieldVisual(context,fieldVisualRef.current)
     drawPibuwrHud(context,state.players.myself)
+    if(state.combatProtocol===1)drawCombatWall(context,combatWallRef.current)
     const now=Date.now()
     for(const p of state.players.players){
       if(!p.active||!p.isAdriana||now>=p.adrianaRotationUntil)continue
@@ -210,6 +215,9 @@ function startGame (dto:StartGameDTO) {
   socket.off('start_game', startGame)
 
   roomIdRef.current = dto.roomId
+  setCombatRoom(dto.state.combatProtocol===1?dto.roomId:undefined)
+  combatSeqRef.current=0
+  combatWallRef.current=newWallVisual()
   fieldVisualRef.current=newFieldVisual()
   cacheEventsSeenRef.current.clear()
   pickupEventsSeenRef.current.clear()
@@ -298,8 +306,14 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     state?.players.players[dto.p].onMove(dto)
   }
 
+  function onCombatUpdate(dto:CombatUpdateDTO){
+    if(state&&!finishedRef.current)combatSeqRef.current=applyCombatUpdate(state,dto,roomIdRef.current,combatSeqRef.current)
+  }
+  function onCombatWall(dto:CombatWallDTO){
+    if(state&&!finishedRef.current)applyCombatWall(state,combatWallRef.current,dto,roomIdRef.current)
+  }
   function onPlaceBomb (dto:PlaceBombDTO) {
-    if (!state) return
+    if (!state||state.combatProtocol===1) return
     if (dto.p === myself) {
       // Corrige a geometria/tempo local pelo eco antes de permitir dano.
       const local=state.players.myself
@@ -334,7 +348,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onMoveBomb (dto:MoveBombDTO) {
-    if (dto.p === myself || !state) return
+    if (dto.p === myself || !state || state.combatProtocol===1) return
     const bomb = state.entities.get(dto.i) as Bomb | undefined
     // Pacotes podem chegar depois de a bomba explodir por cascata.
     if (!bomb?.armed) return
@@ -342,7 +356,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onKickImpact (dto:KickImpactDTO) {
-    if (!state) return
+    if (!state||state.combatProtocol===1) return
     const bomb = state.entities.get(dto.i) as Bomb | undefined
     if (!bomb?.armed) return
     // O cliente que chutou já detonou localmente. Os demais replicam
@@ -355,12 +369,12 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onKickStun (dto:KickStunDTO) {
-    if (!state || dto.p === myself) return // autor já aplicou o stun local
+    if (!state || (dto.p === myself&&state.combatProtocol!==1)) return
     state.players.players[dto.p]?.applyStun(KICK_VIRUS_STUN_MS, 'dizzy')
   }
 
   function onHoldBomb (dto:HoldBombDTO) {
-    if (dto.p === myself || !state) return
+    if (dto.p === myself || !state || state.combatProtocol===1) return
     const bomb = state.entities.get(dto.i) as Bomb | undefined
     const holder = state.players.players[dto.p]
     if (!bomb?.armed || !holder) return
@@ -371,7 +385,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onFlingBomb (dto:FlingBombDTO) {
-    if (dto.p === myself || !state) return
+    if (dto.p === myself || !state || state.combatProtocol===1) return
     const holder = state.players.players[dto.p]
     if (holder) {
       holder.holding = 0
@@ -524,7 +538,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     if(!rian?.isRian||rian.spriteId!==RIAN_SPRITE_ID)return
     rianEpochRef.current=dto.epoch
     setGarbageEpoch(dto.epoch)
-    discardArmedBombs(state)
+    if(state.combatProtocol!==1)discardArmedBombs(state)
     const now=Date.now()
     rian.rianFlashUntil=now+RIAN_GC_FLASH_MS
     rian.rianGcPending=false
@@ -557,7 +571,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   function onRianBombReject(dto:RianBombRejectDTO){
     if(!state||finishedRef.current||typeof dto?.id!=='string')return
     // Uma colocação antiga ou inválida não pode ressuscitar bomba.
-    discardArmedBombs(state,dto.id)
+    if(state.combatProtocol!==1)discardArmedBombs(state,dto.id)
   }
 
   // Um evento do servidor é aplicado de forma idêntica em todas as
@@ -684,7 +698,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   // utilizam o mesmo efeito de piscar que o próprio Frank vê localmente.
   function onFrankLifeUsed(dto: FrankLifeUsedDTO) {
     if (!state || finishedRef.current || dto.roomId !== roomIdRef.current) return
-    if (dto.p === myself) return // Já aplicou o efeito antes de enviar o evento.
+    if (dto.p === myself&&state.combatProtocol!==1) return
 
     const frank = state.players.players[dto.p]
     if (frank?.spriteId !== FRANK_SPRITE_ID) return
@@ -715,7 +729,7 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
   }
 
   function onKill (dto:KillDTO) {
-    if (dto.p !== myself) {
+    if (dto.p !== myself || state?.combatProtocol===1) {
       state?.players.players[dto.p]?.kill(false)
     }
     // Ninguém sai mais antecipadamente: todos aguardam o resultado do servidor.
@@ -757,11 +771,15 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
     )
   }
 
+  useEffect(()=>()=>setCombatRoom(undefined),[])
+
   useEffect(() => {
     socket.on('start_game', startGame)
     socket.on('ready', onReady)
     socket.on('mv', onMove)
     socket.on('pb', onPlaceBomb)
+    socket.on('combat_update',onCombatUpdate)
+    socket.on('combat_wall',onCombatWall)
     socket.on('mb', onMoveBomb)
     socket.on('kick_impact', onKickImpact)
     socket.on('kick_stun', onKickStun)
@@ -802,6 +820,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       socket.off('ready', onReady)
       socket.off('mv', onMove)
       socket.off('pb', onPlaceBomb)
+      socket.off('combat_update',onCombatUpdate)
+      socket.off('combat_wall',onCombatWall)
       socket.off('mb', onMoveBomb)
       socket.off('kick_impact', onKickImpact)
       socket.off('kick_stun', onKickStun)

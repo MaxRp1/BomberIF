@@ -1,4 +1,5 @@
 import { revealLeo } from '~/leo'
+import { combatFieldImpact } from '~/combatSocket'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import { registerDefeat } from '~/ranking'
@@ -94,6 +95,7 @@ function impact(io:Server,roomId:string,round:FieldRound,id:number,step:number,p
   for(const p of killed){
     if(registerDefeat(io,p))io.to(roomId).emit('kl',{p:p.data.index})
   }
+  combatFieldImpact(roomId,dto)
 }
 function wave(io:Server,roomId:string,round:FieldRound){
   const grid=fieldTerrain(roomId)

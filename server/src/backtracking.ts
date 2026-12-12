@@ -1,3 +1,4 @@
+import { combatDestinationSafe } from '~/combatSocket'
 import type { Server } from 'socket.io'
 import {
   BACKTRACK_COOLDOWN_MS,
@@ -168,7 +169,8 @@ export function onBacktrackConfirm(io:Server,socket:Socket,dto:BacktrackConfirmD
   const staticWalls:{x:number;y:number}[] = socket.data.backtrackWalls ?? []
   if (!isBacktrackWorldPosition(target.x,target.y) ||
       backtrackPixelDistance(current,target)>BACKTRACK_MAX_DISTANCE_PX ||
-      staticWalls.some(b=>backtrackOverlapsBlock(target.x,target.y,b))) {
+      staticWalls.some(b=>backtrackOverlapsBlock(target.x,target.y,b)) ||
+      (socket.data.combatAuthority&&!combatDestinationSafe(socket,target.x,target.y,now))) {
     return reject(socket,REASONS.not_safe)
   }
 

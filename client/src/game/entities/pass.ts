@@ -51,5 +51,5 @@ function tick (this:Pass, state:GameState) {
 
   // Ao voltar ao estado sólido dentro de um bloco, mantém a
   // consequência original do Firewall para evitar jogador preso.
-  if (isOnBlock(state)) player.kill(true)
+  if (state.combatProtocol!==1&&isOnBlock(state)) player.kill(true)
 }

@@ -1,4 +1,4 @@
-import { combatBombIds,combatCancelAll } from '~/combatSocket'
+import { combatBombIds,combatCancelAll,combatActionAllowed } from '~/combatSocket'
 import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import type { PlaceBombDTO, RianGcApplyDTO, RianGcRejectDTO } from '#/dto'
@@ -91,6 +91,7 @@ export function onRianGarbageCollect(io:Server,socket:Socket):void{
     reject(socket,'cooldown',readyAt-now)
     return
   }
+  if(socket.data.combatAuthority&&!combatActionAllowed(socket,now)){reject(socket,'unavailable');return}
   const ids=socket.data.combatAuthority?(combatBombIds(roomId)??[]):[...round.bombs.keys()]
   if(!canGarbageCollect(ids.length>0)){
     reject(socket,'empty')

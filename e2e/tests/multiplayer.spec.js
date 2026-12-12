@@ -93,3 +93,22 @@ test('a rodada espera o último carregamento e preserva o lobby de outra sala', 
   await expect.poll(() => guest.events.filter(e => e.name === 'ready').length).toBe(2)
   expect(outsider.events).toEqual([])
 })
+
+test('quatro navegadores recebem exatamente o mesmo lote de explosão; outra sala não recebe', async ({ players }) => {
+  const host=await players('Gabi')
+  const group=[host]
+  for(const nick of ['Bruna','Joao','Allana'])group.push(await players(nick,host.code))
+  await character(host.page,'Frank')
+  const outside=await players('Rival')
+  await start(group)
+  await host.page.keyboard.press('Space')
+  for(const p of group)await expect.poll(()=>p.events.filter(e=>e.name==='combat_update').flatMap(e=>e.data.blasts).length).toBe(1)
+  const result=host.events.find(e=>e.name==='combat_update'&&e.data.blasts.length)
+  expect(result.data.frank).toEqual([0])
+  expect(result.data.stock).toContainEqual({p:0,available:1})
+  for(const p of group){
+    expect(p.events.find(e=>e.name==='combat_update'&&e.data.blasts.length)).toEqual(result)
+    expect(p.events.filter(e=>e.name==='frank_life_used')).toHaveLength(1)
+  }
+  expect(outside.events.filter(e=>e.name==='combat_update')).toEqual([])
+})

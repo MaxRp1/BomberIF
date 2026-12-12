@@ -10,7 +10,7 @@ import { KICK_VIRUS_STUN_MS } from '#/virus'
 import { CombatRound } from '~/combatRound'
 import type { CombatPeer } from '~/combatRound'
 import type { CombatBonus } from '~/combatInventory'
-import { fieldTerrain,destroyFieldTerrain,burnCombatBonus,landCombatWall,syncCombatBombPositions,clearFlexBoard } from '~/flex'
+import { fieldTerrain,destroyCombatTerrain,finishCombatReveals,burnCombatBonus,landCombatWall,syncCombatBombPositions,clearFlexBoard } from '~/flex'
 import { clearBacktrackingForSocket } from '~/backtracking'
 import { registerDefeat } from '~/ranking'
 
@@ -50,7 +50,7 @@ export function initializeCombatRoom(io:Server,dto:StartGameDTO):void{
   dto.state.combatProtocol=COMBAT_PROTOCOL_VERSION
   const room:Room={io,playerIds:ids,round:new CombatRound(dto.roomId,dto.state.stage,{
     grid:()=>fieldTerrain(dto.roomId)??[],
-    destroy:a=>destroyFieldTerrain(dto.roomId,a),
+    destroy:(a,now)=>destroyCombatTerrain(dto.roomId,a,now),
     burn:a=>burnCombatBonus(dto.roomId,a)
   },players.map(peer),Date.now()),fieldId:0,pushed:new Set(),wallIndex:0}
   rooms.set(dto.roomId,room)
@@ -123,6 +123,7 @@ function advanceWalls(r:Room,now:number){
 }
 function tick(r:Room,now:number){
   if(!stillOpen(r))return
+  finishCombatReveals(r.round.roomId,now)
   advanceWalls(r,now)
   if(stillOpen(r))publish(r,r.round.advance(now,peers(r)))
 }
@@ -131,6 +132,12 @@ function beforeAction(socket:Socket,now:number):Room|undefined{
   if(!r)return
   tick(r,now)
   return stillOpen(r)&&socket.data.alive===true?r:undefined
+}
+export function combatActionAllowed(socket:Socket,now=Date.now()):boolean{
+  return beforeAction(socket,now)!==undefined
+}
+export function combatMovementAllowed(socket:Socket):boolean{
+  return liveRoom(socket)!==undefined&&socket.data.alive===true
 }
 export function combatPlace(socket:Socket,dto:PlaceBombDTO,now=Date.now()):void{
   const r=beforeAction(socket,now)

@@ -1,4 +1,4 @@
-import { combatPlace,combatKick,combatHold,combatFling,combatPickup,combatOtherDefeat } from '~/combatSocket'
+import { combatPlace,combatKick,combatHold,combatFling,combatPickup,combatOtherDefeat,combatActionAllowed,combatMovementAllowed } from '~/combatSocket'
 import { acceptCombatEpoch } from '~/rian'
 import { VICTOR_SPRITE_ID, stampVictorFuse } from '#/victor'
 import { stampAdrianaBomb } from '~/adriana'
@@ -22,6 +22,7 @@ function isStunned(socket: Socket) {
 
 export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   if (!dto || isStunned(socket)) return
+  if(socket.data.combatAuthority&&!combatMovementAllowed(socket))return
   if ((dto.m!==0&&dto.m!==1)||(dto.h!==0&&dto.h!==1)||!['U','D','L','R'].includes(dto.s)) return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
   if (dto.x < 0 || dto.x > 240 || dto.y < 0 || dto.y > 208) return
@@ -32,6 +33,7 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   socket.data.playerY = dto.y
   if (dto.s==='U'||dto.s==='D'||dto.s==='L'||dto.s==='R') socket.data.flexFacing=dto.s
   dto.p = socket.data.index
+  if(socket.data.combatAuthority)dto.h=socket.data.backtrackHolding?1:0
   // Preserva a confiabilidade dos clientes legados e dos eventos críticos.
   // Somente snapshots marcados e com m=1 são descartáveis.
   const room=io.to(socket.data.roomId)
@@ -123,6 +125,7 @@ export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
 
 export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
   if (!dto || !Array.isArray(dto.a) || dto.a.length!==2 || isStunned(socket)) return
+  if(socket.data.combatAuthority&&!combatActionAllowed(socket))return
   // O servidor só aceita a coleta de um bônus realmente REVELADO,
   // ainda presente no mapa, e próximo do próprio jogador que solicitou.
   const picked=onFlexBonusPicked(socket,dto.a,dto.revision)

@@ -1,3 +1,10 @@
+## Centralização de explosões — reforço de consistência e regressão (11/12/2026)
+
+- Validação do commit `a926a0f`: [CI](https://github.com/MaxRp1/BomberIF/actions/runs/48907162740) aprovou 318 testes de servidor, 39 do cliente, typecheck e builds; [Playwright](https://github.com/MaxRp1/BomberIF/actions/runs/48907162707) aprovou os 4 cenários existentes com protocolo v1 ativo. Sem publicação.
+- Terreno: a detonação agora agenda revelação autoritativa após os 600 ms da animação legada; D continua bloqueando raios nesse intervalo. Nova explosão não reinicia a revelação. A chuva mantém revelação imediata; parede cancela revelação; Flex não pode editar durante destruição. Coleta valida o prazo. O servidor também processa bombas vencidas antes de coleta/GC, ignora o campo de carregamento forjado em movimento e não avança bombas móveis além do vencimento durante catch-up.
+- `server/test/combatSocket.test.ts`: oito testes com handlers reais, sockets/relógio simulados (prontidão, payload forjado, coleta, Rian, isolamento, morte súbita, anéis e movimento). Novo E2E compara lote recebido em quatro navegadores e confirma ausência de eventos em outra sala. CI do novo commit ainda pendente.
+- Ainda não há rejeição explícita de cliente incompatível, reconexão com ressincronização integral, simulação autoritativa do movimento dos jogadores ou compatibilização com #31/#32. O PR permanece em rascunho.
+
 ## Centralização de explosões — fase 3B: primeira integração em branch (11/12/2026)
 
 - PR #33 em rascunho, **não integrado nem publicado**. O fluxo real de criação de rodada nesta branch anuncia `combatProtocol:1` e inicializa `combatSocket.ts`; não existe configuração de testes exposta na produção. A main não mudou. O cliente e o servidor novos exigem publicação coordenada; cliente antigo não entende o lote. Ainda não há negociação de versão ou rejeição explícita de cliente antigo.

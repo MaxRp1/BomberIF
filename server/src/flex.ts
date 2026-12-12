@@ -13,6 +13,7 @@ interface Board {
   cells:Cell[][]
   revision:number[][]
   cacheSequence:number
+  revealing:Map<string,{a:[number,number];revision:number;at:number}>
   bombs:Map<string,{row:number;column:number;until:number}>
 }
 const boards=new Map<string,Board>()
@@ -25,6 +26,7 @@ export function initializeFlexBoard(roomId:string,state:GameStateDTO) {
     cells:state.blocks.map(row=>row.map(block=>block?{...block}:null)),
     revision:state.blocks.map(row=>row.map(()=>0)),
     cacheSequence:0,
+    revealing:new Map(),
     bombs:new Map()
   })
 }
@@ -32,12 +34,32 @@ export function initializeFlexBoard(roomId:string,state:GameStateDTO) {
 export function fieldTerrain(roomId:string){
   return boards.get(roomId)?.cells
 }
+export const COMBAT_REVEAL_MS=600
+// O bloco D continua limitando raios durante a mesma animação legada.
+// O servidor revela o item após 600 ms, sem depender de render ou ACK.
+export function destroyCombatTerrain(roomId:string,a:[number,number],now:number):number|null{
+  const board=boards.get(roomId),[r,c]=a,k=r+','+c
+  if(!board||!validAxes(board,r,c)||board.cells[r][c]?.t!=='D'||board.revealing.has(k))return null
+  const revision=board.revision[r][c]
+  board.revealing.set(k,{a:[r,c],revision,at:now+COMBAT_REVEAL_MS})
+  return revision
+}
+export function finishCombatReveals(roomId:string,now:number):void{
+  const board=boards.get(roomId)
+  if(!board)return
+  for(const [k,v] of board.revealing){
+    if(v.at>now)continue
+    board.revealing.delete(k)
+    if(board.revision[v.a[0]][v.a[1]]===v.revision)destroyFieldTerrain(roomId,v.a)
+  }
+}
 export function destroyFieldTerrain(roomId:string,a:[number,number]):number|null {
   const board=boards.get(roomId)
   const [r,c]=a
   if(!board||!validAxes(board,r,c))return null
   const cell=board.cells[r][c]
   if(cell?.t!=='D')return null
+  board.revealing.delete(r+','+c)
   board.cells[r][c]=cell.b?{t:'B',b:cell.b,mutation:cell.mutation}:null
   return board.revision[r][c]
 }
@@ -50,6 +72,7 @@ export function burnCombatBonus(roomId:string,a:[number,number]):number|null {
 export function landCombatWall(roomId:string,a:[number,number]):boolean {
   const board=boards.get(roomId),[r,c]=a
   if(!board||!validAxes(board,r,c))return false
+  board.revealing.delete(r+','+c)
   board.revision[r][c]++
   board.cells[r][c]={t:'I',x:(c+1)*16,y:(r+1)*16,flexVersion:board.revision[r][c]}
   return true
@@ -87,6 +110,7 @@ export function onFlexBonusPicked(socket:Socket,a:unknown,revision?:number):{bon
      socket.data.alive!==true||socket.data.backtrackRoundReady!==true||
      !Number.isInteger(socket.data.index)||!Array.isArray(a)||a.length!==2||
      !validAxes(board,a[0],a[1])) return null
+  if(socket.data.combatAuthority)finishCombatReveals(roomId,Date.now())
   const [row,column]=a
   if(revision!==undefined&&(!Number.isSafeInteger(revision)||board.revision[row][column]!==revision))return null
   if(!flexTargetOverlapsPlayer(row,column,socket.data.playerX,socket.data.playerY))
@@ -128,6 +152,10 @@ export function onFlexEdit(io:Server,socket:Socket,dto:FlexEditRequestDTO):void 
   const target=flexFrontCell(socket.data.playerX,socket.data.playerY,side??'D')
   if(!target||!validAxes(board,target.row,target.column))return reject(socket,'blocked')
   const {row,column}=target
+  if(socket.data.combatAuthority){
+    finishCombatReveals(roomId,now)
+    if(board.revealing.has(row+','+column))return reject(socket,'blocked')
+  }
   const current=board.cells[row][column]
   const mode=flexEditForCell(current?.t??null)
   if(!mode||!dto||(dto.expected!=='place'&&dto.expected!=='remove')||dto.expected!==mode)

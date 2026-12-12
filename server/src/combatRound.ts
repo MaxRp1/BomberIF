@@ -16,7 +16,7 @@ import type { MovingBomb,MotionPlayer } from './bombMotion'
 
 export interface CombatTerrain {
   grid():ExplosionGrid
-  destroy(a:TileAxes):number|null
+  destroy(a:TileAxes,now:number):number|null
   burn(a:TileAxes):number|null
 }
 export interface CombatPeer extends MotionPlayer {
@@ -198,8 +198,9 @@ export class CombatRound {
     const forced=new Set(forcedIds)
     while(this.remainder+1e-7>=BOMB_STEP_MS){
       this.remainder-=BOMB_STEP_MS
+      const stepAt=now-this.remainder
       for(const b of this.bombs.values()){
-        if(forced.has(b.id))continue
+        if(forced.has(b.id)||b.dueAt<stepAt)continue
         const step=stepBombMotion(b,grid,[...this.bombs.values()],peers)
         if(step.changed)this.dirty.add(b.id)
         if(step.impact)forced.add(b.id)
@@ -223,7 +224,7 @@ export class CombatRound {
       return applied
     }
     result.burned=applyTerrain(batch.burned,a=>this.terrain.burn(a))
-    result.destroyed=applyTerrain(batch.destroyed,a=>this.terrain.destroy(a))
+    result.destroyed=applyTerrain(batch.destroyed,a=>this.terrain.destroy(a,now))
     const direct=new Set<number>()
     for(const blast of batch.blasts){
       if(blast.holder!==undefined)direct.add(blast.holder)

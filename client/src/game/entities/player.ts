@@ -1131,9 +1131,9 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
 
   playKillSound()
 
+  if(this.myself)this.removeGamepadSupport?.()
   if (!emit) return
 
-  this.removeGamepadSupport()
   emitKill({p:this.index})
 }
 

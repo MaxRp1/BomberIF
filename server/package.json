@@ -9,6 +9,7 @@
     "build": "esbuild src/index.ts --bundle --platform=node --outfile=build/index.js",
     "deploy": "./deploy.sh",
     "start": "node build/index.js",
+    "test:combat-socket": "ts-node --transpile-only -r tsconfig-paths/register test/combatSocket.test.ts",
     "test:combat-round": "ts-node --transpile-only -r tsconfig-paths/register test/combatRound.test.ts",
     "test:bomb-combat": "ts-node --transpile-only -r tsconfig-paths/register test/bombCombat.test.ts",
     "test:explosions": "ts-node --transpile-only -r tsconfig-paths/register test/explosions.test.ts",

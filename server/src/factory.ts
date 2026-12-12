@@ -1,3 +1,4 @@
+import { resetLeo } from '~/leo'
 import { lobbyHost, resolveMapChoice, validMapChoice } from '#/mapSelection'
 import type { MapChoice } from '#/mapSelection'
 import { initializeFieldRound } from '~/field'
@@ -70,6 +71,7 @@ export function startGameFactory (
     p.data.rianGcReadyAt = 0
     p.data.adrianaRotationUntil = 0
     p.data.adrianaReadyAt = 0
+    resetLeo(p)
     p.data.flexFacing = 'D'
     p.data.stunnedUntil = 0
     p.data.pendingKickImpacts = new Set<string>()

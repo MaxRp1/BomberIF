@@ -37,7 +37,7 @@ const steps=(f:ReturnType<typeof fixture>)=>f.events.filter(e=>e.event==='pibuwr
 const release=(f:ReturnType<typeof fixture>)=>f.events.find(e=>e.event==='pibuwr_release')?.data
 
 test('Pibuwr é o sprite 12; onda usa quatro direções e ignora a casa de origem',()=>{
-  assert.equal(PIBUWR_SPRITE_ID,12);assert.equal(SPRITES,13)
+  assert.equal(PIBUWR_SPRITE_ID,12);assert.ok(SPRITES>PIBUWR_SPRITE_ID)
   assert.deepEqual(waveCell([3,2],'R',2),[3,4])
   assert.deepEqual(waveCell([3,2],'L',2),[3,0])
   assert.deepEqual(waveCell([3,2],'U',2),[1,2])

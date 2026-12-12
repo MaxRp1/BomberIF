@@ -15,7 +15,7 @@ function observeCanvas() {
   proto.drawImage = function (image, ...args) {
     const result = draw.call(this, image, ...args)
     if (arena(this) && image.src && args.length === 8) {
-      window.arenaFrame.push({ src: image.src.split('/sprites/').pop(), x: args[4], y: args[5] })
+      window.arenaFrame.push({ src: image.src.split('/sprites/').pop(), x: args[4], y: args[5], alpha: this.globalAlpha })
     }
     return result
   }
@@ -50,7 +50,7 @@ const test = base.extend({
       page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
         if (typeof payload !== 'string' || !payload.startsWith('42[')) return
         const [name, data] = JSON.parse(payload.slice(2))
-        if (['ready', 'pb', 'nb', 'rian_gc_apply', 'frank_life_used', 'pibuwr_prepare', 'pibuwr_release', 'pibuwr_step', 'pibuwr_reject'].includes(name)) events.push({ name, data })
+        if (['ready', 'pb', 'nb', 'rian_gc_apply', 'frank_life_used', 'pibuwr_prepare', 'pibuwr_release', 'pibuwr_step', 'pibuwr_reject', 'leo_state', 'leo_reject'].includes(name)) events.push({ name, data })
       }))
       await page.goto(origin + '/BomberIF/' + (code ? '?lobby=' + encodeURIComponent(code) : ''))
       const room = page.getByRole('button', { name: /Copiar código da sala/ })

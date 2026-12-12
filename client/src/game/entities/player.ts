@@ -1,3 +1,4 @@
+import { LEO_SPRITE_ID,leoOpacity,characterSpritePath } from '#/leo'
 import { VICTOR_SPRITE_ID } from '#/victor'
 import { PIBUWR_SPRITE_ID } from '#/pibuwr'
 import { PibuwrClient,newPibuwrClient,pibuwrLocked,tickPibuwr,drawPibuwrPose } from './pibuwr'
@@ -60,6 +61,11 @@ export interface Player {
   isRian            : boolean
   isAdriana         : boolean
   pibuwr            : PibuwrClient|null
+  isLeo             : boolean
+  leoActiveUntil    : number
+  leoPendingAt      : number
+  leoNotice         : string
+  leoNoticeUntil    : number
   adrianaRotationUntil : number
   adrianaPending    : boolean
   adrianaRequestedAt : number
@@ -215,6 +221,8 @@ export function PlayerFactory (props:PlayerProps) : Player {
     isRian: props.sprite === RIAN_SPRITE_ID,
     isAdriana: props.sprite === ADRIANA_SPRITE_ID,
     pibuwr: props.sprite === PIBUWR_SPRITE_ID ? newPibuwrClient() : null,
+    isLeo: props.sprite===LEO_SPRITE_ID,
+    leoActiveUntil:0,leoPendingAt:0,leoNotice:'',leoNoticeUntil:0,
     adrianaRotationUntil:0,
     adrianaPending:false,
     adrianaRequestedAt:0,
@@ -310,7 +318,7 @@ export function PlayerFactory (props:PlayerProps) : Player {
     y: props.y,
     sprite: new Image()
   } as unknown as Player
-  player.sprite.src = `${process.env.PUBLIC_URL}/sprites/chars/${props.sprite}.png`
+  player.sprite.src = (process.env.PUBLIC_URL??'')+characterSpritePath(props.sprite)
   player.setMyself = setMyself.bind(player)
   player.getAxes = getAxes.bind(player)
   player.addInputListener = addInputListener.bind(player)
@@ -492,6 +500,9 @@ function moveTick (
 ) {
   const now = Date.now()
   tickPibuwr(this,socket.connected,now)
+  if(this.myself&&this.leoPendingAt&&(!socket.connected||now-this.leoPendingAt>2500)){
+    this.leoPendingAt=0;this.leoNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO';this.leoNoticeUntil=now+1500
+  }
   if(this.myself && this.adrianaPending && (!socket.connected||now-this.adrianaRequestedAt>2500)){
     this.adrianaPending=false
     this.adrianaNotice=socket.connected?'SEM RESPOSTA':'SEM CONEXÃO'
@@ -757,6 +768,14 @@ function handleBomb (this:Player, state:GameState) {
 
 // Roteador da ação especial: preserva o Mamedes e adiciona Valkenedy.
 function useCharacterSkill(this:Player,state?:GameState) {
+  if(this.isLeo){
+    const now=Date.now()
+    if(!this.myself||!this.active||this.leoPendingAt||now<this.stunnedUntil||now<this.skillReadyAt||now-this.lastSkillRequestAt<250||!state?.roomId)return
+    if(this.holding||!socket.connected){this.leoNotice=this.holding?'SOLTE A BOMBA':'SEM CONEXÃO';this.leoNoticeUntil=now+1500;return}
+    this.lastSkillRequestAt=now;this.leoPendingAt=now
+    socket.emit('leo_request',{roomId:state.roomId})
+    return
+  }
   if (this.isMamedes) return this.useStunSkill()
   if (this.isFlex) return useFlexSkill.call(this,state)
   if (this.isAdriana) return useAdrianaRotation.call(this)
@@ -1069,6 +1088,7 @@ function kill (this:Player, emit:boolean, cause:'bomb'|'other' = 'other') {
   this.gamepadDirection = null
   this.backtrackPending=false
   if(this.pibuwr){this.pibuwr.pendingAt=null;this.pibuwr.prepareId=null;this.pibuwr.poseUntil=0}
+  this.leoActiveUntil=0;this.leoPendingAt=0;this.leoNotice='';this.leoNoticeUntil=0
   this.adrianaPending=false
   this.adrianaRotationUntil=0
   this.adrianaNotice=''
@@ -1142,6 +1162,14 @@ function tick (this:Player, state:GameState) {
 }
 
 function render (this:Player, context:CanvasRenderingContext2D) {
+  const opacity=leoOpacity(this.spriteId,this.active,this.myself,this.leoActiveUntil,Date.now())
+  if(opacity===0)return
+  if(opacity===1)return renderVisible.call(this,context)
+  context.save()
+  try {context.globalAlpha*=opacity;renderVisible.call(this,context)}finally{context.restore()}
+}
+
+function renderVisible (this:Player, context:CanvasRenderingContext2D) {
  
   // faz o frank piscar enquanto estiver na proteção da vida extra
   if (

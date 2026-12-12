@@ -1,3 +1,4 @@
+import { onLeoIncognito } from '~/leo'
 import { onAdrianaRotation } from '~/adriana'
 import { Server } from 'socket.io'
 import { onFlingBomb, onFrankLifeUsed, onHoldBomb, onKickImpact, onKill, onMove, onMoveBomb, onNullifyBlock, onPlaceBomb } from '~/game'
@@ -61,6 +62,7 @@ export default function ioListener (io:Server) {
     socket.on('joselice_cleanse_request', () => onJoseliceCleanse(io,socket))
     socket.on('flex_edit_request', dto => onFlexEdit(io,socket,dto))
     socket.on('flex_terrain_destroyed', dto => onFlexBlockDestroyed(socket,dto))
+    socket.on('leo_request',dto=>onLeoIncognito(io,socket,dto))
     socket.on('adriana_rotation_request', () => onAdrianaRotation(io,socket))
     socket.on('rian_gc_request', () => onRianGarbageCollect(io,socket))
     socket.on('rian_bomb_resolved', id => onRianBombResolved(socket,id))

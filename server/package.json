@@ -34,7 +34,8 @@
     "test:field": "ts-node --transpile-only -r tsconfig-paths/register test/field.test.ts",
     "test:field-intro": "ts-node --transpile-only -r tsconfig-paths/register test/fieldIntro.test.ts",
     "test:network": "ts-node --transpile-only -r tsconfig-paths/register test/network.test.ts",
-    "test:pibuwr": "ts-node --transpile-only -r tsconfig-paths/register test/pibuwr.test.ts"
+    "test:pibuwr": "ts-node --transpile-only -r tsconfig-paths/register test/pibuwr.test.ts",
+    "test:leo": "ts-node --transpile-only -r tsconfig-paths/register test/leo.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

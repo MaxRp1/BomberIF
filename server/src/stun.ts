@@ -1,3 +1,4 @@
+import { revealLeo } from '~/leo'
 import type { Server } from 'socket.io'
 import {
   MAMEDES_SPRITE_ID,
@@ -157,6 +158,7 @@ export function onStunHit(io: Server, socket: Socket, dto: StunHitDTO) {
     Date.now() + STUN_DURATION_MS
   )
 
+  revealLeo(io,target,'stun')
   const result: StunApplyDTO = { i: shot.id, p: dto.target }
   io.to(shot.roomId).emit('stun_apply', result)
 }

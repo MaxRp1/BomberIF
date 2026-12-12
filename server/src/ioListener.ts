@@ -1,3 +1,5 @@
+import { combatProtocolCompatible,COMBAT_VERSION_ERROR } from '#/combat'
+import { onCombatForfeit } from '~/combatSocket'
 import { onLeoIncognito } from '~/leo'
 import { onAdrianaRotation } from '~/adriana'
 import { Server } from 'socket.io'
@@ -12,6 +14,11 @@ import { onPibuwrAttack } from '~/pibuwr'
 
 export default function ioListener (io:Server) {
 
+  // Versões antigas não podem entrar em rodadas cujo resultado não sabem aplicar.
+  io.use((socket,next)=>{
+    if(!combatProtocolCompatible(socket.handshake.auth?.combatProtocol))return next(new Error(COMBAT_VERSION_ERROR))
+    next()
+  })
   io.on('connection', socket => {
 
     ondev(() => {
@@ -51,6 +58,7 @@ export default function ioListener (io:Server) {
     socket.on('fb', dto => onFlingBomb(io, socket, dto))
     socket.on('nb', dto => onNullifyBlock(io, socket, dto))
     socket.on('kl', dto => onKill(io, socket, dto))
+    socket.on('combat_forfeit',dto=>onCombatForfeit(socket,dto))
     socket.on('frank_life_used', () => onFrankLifeUsed(io, socket))
     // Clientes antigos ainda podem emitir ihm_pickup; só a coleta nb pode consumir o item.
     socket.on('ihm_pickup', dto => onNullifyBlock(io, socket, dto))

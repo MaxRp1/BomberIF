@@ -22,7 +22,7 @@ import { GameState } from '~/game/entities/state'
 import { isCollidingForced } from '~/game/util/collision'
 import { playBombSound } from '~/game/sound/bomb'
 import { playKillSound } from '~/game/sound/kill'
-import { emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitMovementSnapshot, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
+import { emitCombatForfeit,emitAdrianaRotationRequest, emitBacktrackRequest, emitFlexEditRequest, emitFlingBomb, emitFrankLifeUsed, emitHoldBomb, emitJoseliceCleanseRequest, emitKill, emitMove, emitMovementSnapshot, emitPlaceBomb, emitRianGcRequest, emitStunFire, socket } from '~/services/socket'
 
 interface LastPress {
   bomb : number
@@ -362,7 +362,7 @@ function getAxes (this:Player) : [number, number] {
 }
 
 function addInputListener (this:Player, state:GameState) {
-  this.onVisibilityChange = () => onVisibilityChange.call(this)
+  this.onVisibilityChange = () => onVisibilityChange.call(this,state)
   document.addEventListener('visibilitychange', this.onVisibilityChange)
   this.onWindowBlur = () => clearInputOnBlur.call(this)
   window.addEventListener('blur', this.onWindowBlur)
@@ -393,9 +393,12 @@ function clearInputOnBlur (this:Player) {
   this.refreshMovement()
 }
 
-function onVisibilityChange (this:Player) {
+function onVisibilityChange (this:Player,state:GameState) {
   if (document.hidden) clearInputOnBlur.call(this)
-  if (document.hidden && this.active) this.kill(true)
+  if (document.hidden && this.active) {
+    if(state.combatProtocol===1&&state.roomId)emitCombatForfeit(state.roomId)
+    else this.kill(true)
+  }
 }
 
 function keydownListener (this:Player, event:KeyboardEvent, state:GameState) {

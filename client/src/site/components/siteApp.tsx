@@ -1,4 +1,6 @@
 import '~/index.css'
+import { COMBAT_VERSION_ERROR } from '#/combat'
+import { toast } from 'react-toastify'
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useSearchParams } from 'react-router-dom'
@@ -118,6 +120,26 @@ export default function SiteApp ({ children } : SiteAppProps) {
       socket.off('lobby_wins_update', onLobbyWinsUpdate)
     }
   }, [dispatch])
+
+  useEffect(()=>{
+    let disconnected=false
+    function onDisconnect(){
+      disconnected=true
+      toast.warn('Conexão perdida. A partida não pode ser retomada; reconectando ao lobby.')
+    }
+    function onConnect(){
+      // Nova sessão Socket.IO não possui o estado da rodada abandonada.
+      // Recarregar a URL do lobby é intencional: não tentar aplicar deltas antigos.
+      if(disconnected)window.location.reload()
+    }
+    function onConnectError(error:Error){
+      if(error.message===COMBAT_VERSION_ERROR)toast.error('Versão incompatível com o servidor. Atualize a página.',{autoClose:false,toastId:COMBAT_VERSION_ERROR})
+    }
+    socket.on('disconnect',onDisconnect)
+    socket.on('connect',onConnect)
+    socket.on('connect_error',onConnectError)
+    return ()=>{socket.off('disconnect',onDisconnect);socket.off('connect',onConnect);socket.off('connect_error',onConnectError)}
+  },[])
 
   return children
 

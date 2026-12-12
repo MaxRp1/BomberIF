@@ -1,3 +1,10 @@
+## Robustez do protocolo v1 e encerramento da rodada (11/12/2026)
+
+- Integração dos 14 personagens em `dd3ace3`: [CI](https://github.com/MaxRp1/BomberIF/actions/runs/48909357774) 345 servidor + 50 cliente; [Playwright](https://github.com/MaxRp1/BomberIF/actions/runs/48909357769) 8/8. Builds aprovados; publicação ignorada.
+- Handshake Socket.IO anuncia versão 1 e recusa incompatíveis (sem fallback no servidor novo); cliente novo preserva fluxo legado com servidor antigo enquanto não receber combatProtocol:1. Pedidos mv/pb/mb/hb/fb/nb incluem roomId e são recusados se forem de rodada anterior. Cliente não enfileira esses pedidos desconectado. A troca de aba (regra anterior de derrota voluntária) usa combat_forfeit do próprio socket, sem aceitar vítima escolhida. Ao perder conexão, arena é fechada e a URL do lobby recarregada na reconexão; não existe retomada automática da rodada abandonada.
+- Backtracking revalida destino no terreno e registro vivo das bombas e adversários do servidor, mantendo o teste no cliente. Resultado do ranking v1 aguarda 550 ms (500 ms de dano + 50 ms do loop) para não encerrar no meio da janela da explosão; legado continua 400 ms.
+- Novos testes de identidade, versão, desistência, Léo rejeitado/aceito, Backtracking e emissão do cliente. CI pendente neste commit. Mudança de 150 ms na janela de ranking e recuperação por recarga do lobby são decisões de engenharia. Ainda não há interpolação das bombas, benchmark de latência nem ressincronização de rodada em curso. Posições dos jogadores não são autoritativas.
+
 ## Compatibilização do combate v1 com os 14 personagens (11/12/2026)
 
 - Main `68283e3`: #31 e #32 integrados com autorização; sprites preservados. Merge de reconciliação `cf865ef` mantém ambas as linhas de trabalho, sem alterar branches dos personagens.

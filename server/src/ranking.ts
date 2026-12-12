@@ -1,3 +1,5 @@
+import { COMBAT_POLL_MS } from '#/combat'
+import { EXPLOSION_WINDOW_MS } from '~/explosions'
 import { resetLeo } from '~/leo'
 import { closeCombatRoom } from '~/combatSocket'
 import { stopFieldRound } from '~/field'
@@ -177,7 +179,7 @@ export function registerDefeat(io: Server, socket: Socket): boolean {
         sprite: winner.data.spriteId
       }
     })
-  }, ROUND_FINISH_GRACE_MS)
+  }, socket.data.combatAuthority?EXPLOSION_WINDOW_MS+COMBAT_POLL_MS:ROUND_FINISH_GRACE_MS)
 
   return true
 }

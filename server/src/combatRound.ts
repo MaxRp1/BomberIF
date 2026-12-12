@@ -4,6 +4,7 @@ import type { SIDES } from '../../shared/dto'
 import type { TileAxes } from '../../shared/chainReaction'
 import type { CombatBombDTO,CombatUpdateDTO,CombatTerrainDTO } from '../../shared/combat'
 import { rotationActive } from '../../shared/adriana'
+import { backtrackDestinationClear } from '../../shared/backtracking'
 import { fieldPlayerCell } from '../../shared/field'
 import { PIBUWR_SPRITE_ID } from '../../shared/pibuwr'
 import { ExplosionRound,EXPLOSION_WINDOW_MS } from './explosions'
@@ -61,6 +62,15 @@ export class CombatRound {
   hasBomb(id:string):boolean{return this.bombs.has(id)}
   bombIds():string[]{return [...this.bombs.keys()]}
   bombPositions(){return [...this.bombs.values()].filter(b=>b.mode!=='held').map(b=>({id:b.id,axes:bombAxes(b)}))}
+  destinationSafe(index:number,x:number,y:number,peers:readonly CombatPeer[]):boolean{
+    if(this.closed)return false
+    const obstacles:{x:number;y:number}[]=[]
+    this.terrain.grid().forEach((row,r)=>row.forEach((cell,c)=>{
+      if(cell?.t==='D'||cell?.t==='I')obstacles.push({x:(c+1)*16,y:(r+1)*16})
+    }))
+    for(const b of this.bombs.values())if(b.mode!=='held')obstacles.push({x:b.x,y:b.y})
+    return backtrackDestinationClear(x,y,obstacles)&&!peers.some(p=>p.alive&&p.index!==index&&Math.abs(p.x-x)<15&&Math.abs(p.y-y)<23)
+  }
   holderIds():number[]{return [...this.bombs.values()].flatMap(b=>b.holder===undefined?[]:[b.holder])}
   occupied(a:TileAxes):boolean{
     return [...this.bombs.values()].some(b=>b.mode!=='held'&&equal(bombAxes(b),a))

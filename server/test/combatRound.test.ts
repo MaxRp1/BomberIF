@@ -153,3 +153,13 @@ test('onda força cadeia e explosões de bombas podem atingir Pibuwr',()=>{
   assert.ok(out.defeated.includes(1));assert.ok(out.defeated.includes(2))
   assert.deepEqual(out.stock,[{p:1,available:1},{p:2,available:1}])
 })
+
+test('Backtracking valida terreno vivo, bombas e adversários no servidor',()=>{
+  const f=fixture([0,1]);f.move(0,[4,4]);f.move(1,[4,5])
+  assert.equal(f.round.destinationSafe(0,81,73,f.peers),true)
+  f.grid[4][4]={t:'D'};assert.equal(f.round.destinationSafe(0,81,73,f.peers),false)
+  f.grid[4][4]=null;f.round.place(f.peers[0],'A',0)
+  assert.equal(f.round.destinationSafe(0,81,73,f.peers),false)
+  f.round.cancelAll(1);assert.equal(f.round.destinationSafe(0,97,73,f.peers),false)
+  assert.equal(f.round.destinationSafe(0,81,73,f.peers),true)
+})

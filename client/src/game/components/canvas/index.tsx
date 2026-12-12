@@ -30,7 +30,7 @@ import { TimerFactory } from '~/game/entities/timer'
 import { playBombSound } from '~/game/sound/bomb'
 import { playWinSound, stopWinSound } from '~/game/sound/win'
 import { Assets } from '~/game/util/assets'
-import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setGarbageEpoch, setMovementEpoch, socket } from '~/services/socket'
+import { emitBacktrackCancel, emitBacktrackConfirm, emitReady, setGarbageEpoch, setMovementEpoch, setCombatRoom, socket } from '~/services/socket'
 import { Pairing, SkillButton, Timer } from './style'
 import { SlowFloorsFactory } from '~/game/entities/slowFloor'
 import { renderExplosionPreview } from '~/game/util/explosionPreview'
@@ -215,6 +215,7 @@ function startGame (dto:StartGameDTO) {
   socket.off('start_game', startGame)
 
   roomIdRef.current = dto.roomId
+  setCombatRoom(dto.state.combatProtocol===1?dto.roomId:undefined)
   combatSeqRef.current=0
   combatWallRef.current=newWallVisual()
   fieldVisualRef.current=newFieldVisual()
@@ -769,6 +770,8 @@ function onWinsUpdate(dto: WinsUpdateDTO) {
       RESULT_DISPLAY_MS
     )
   }
+
+  useEffect(()=>()=>setCombatRoom(undefined),[])
 
   useEffect(() => {
     socket.on('start_game', startGame)

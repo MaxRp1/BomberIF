@@ -2,7 +2,7 @@ import type { Server } from 'socket.io'
 import type { Socket } from '~/extends'
 import type { StartGameDTO,PlaceBombDTO,MoveBombDTO,HoldBombDTO,FlingBombDTO } from '#/dto'
 import type { CombatUpdateDTO,CombatWallDTO } from '#/combat'
-import { COMBAT_PROTOCOL_VERSION } from '#/combat'
+import { COMBAT_PROTOCOL_VERSION,COMBAT_POLL_MS,combatRoomMatches } from '#/combat'
 import { fieldPlayerCell } from '#/field'
 import type { FieldImpactDTO } from '#/field'
 import { suddenDeathCells,SUDDEN_DEATH_START_MS,wallFallMs } from '#/suddenDeath'
@@ -28,7 +28,7 @@ interface Room {
 }
 const rooms=new Map<string,Room>()
 const walls=suddenDeathCells()
-const POLL_MS=50
+const POLL_MS=COMBAT_POLL_MS
 function sockets(room:Room):Socket[]{
   return room.playerIds.map(id=>room.io.sockets.sockets.get(id) as Socket|undefined)
     .filter((p):p is Socket=>!!p&&p.connected&&p.rooms.has(room.round.roomId)&&p.data.roomId===room.round.roomId)
@@ -189,6 +189,16 @@ export function combatFieldImpact(roomId:string,dto:FieldImpactDTO,now=Date.now(
   if(!r||r.startedAt===undefined)return
   if(r.fieldId!==dto.id){r.fieldId=dto.id;r.pushed.clear()}
   publish(r,r.round.fieldImpact(now,peers(r),dto.cells,dto.kind,dto.side,r.pushed))
+}
+export function combatDestinationSafe(socket:Socket,x:number,y:number,now=Date.now()):boolean{
+  const r=beforeAction(socket,now)
+  return !!r&&r.round.destinationSafe(socket.data.index,x,y,peers(r))
+}
+// Desistência explícita do próprio jogador: não aceita vítima ou causa arbitrária.
+export function onCombatForfeit(socket:Socket,dto:unknown):void{
+  if(!socket.data.combatAuthority||!combatRoomMatches(socket.data.roomId,dto))return
+  const r=beforeAction(socket,Date.now())
+  if(r)defeat(r,[socket])
 }
 export function combatOtherDefeat(socket:Socket):void{
   const r=liveRoom(socket)

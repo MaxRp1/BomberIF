@@ -1,3 +1,4 @@
+import { combatRoomMatches } from '#/combat'
 import { revealLeo } from '~/leo'
 import { LEO_SPRITE_ID } from '#/leo'
 import { combatPlace,combatKick,combatHold,combatFling,combatPickup,combatOtherDefeat,combatActionAllowed,combatMovementAllowed } from '~/combatSocket'
@@ -26,7 +27,7 @@ function isStunned(socket: Socket) {
 
 export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
   if (!dto || isStunned(socket) || pibuwrPreparing(socket)) return
-  if(socket.data.combatAuthority&&!combatMovementAllowed(socket))return
+  if(socket.data.combatAuthority&&(!combatRoomMatches(socket.data.roomId,dto)||!combatMovementAllowed(socket)))return
   if ((dto.m!==0&&dto.m!==1)||(dto.h!==0&&dto.h!==1)||!['U','D','L','R'].includes(dto.s)) return
   if(socket.data.spriteId===PIBUWR_SPRITE_ID&&dto.h!==0)return
   if (!Number.isFinite(dto.x) || !Number.isFinite(dto.y)) return
@@ -49,7 +50,7 @@ export function onMove (io:Server, socket:Socket, dto:MoveDTO) {
 export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
   // Pibuwr nunca registra bombas próprias, inclusive por pedido forjado.
   if(socket.data.spriteId===PIBUWR_SPRITE_ID)return
-  if(socket.data.combatAuthority){if(acceptCombatEpoch(socket,dto))combatPlace(socket,dto);return}
+  if(socket.data.combatAuthority){if(combatRoomMatches(socket.data.roomId,dto)&&acceptCombatEpoch(socket,dto))combatPlace(socket,dto);return}
   if (isStunned(socket)) {
     if((socket.data.spriteId===ADRIANA_SPRITE_ID||socket.data.spriteId===VICTOR_SPRITE_ID||socket.data.spriteId===LEO_SPRITE_ID) && typeof dto?.i==='string')
       socket.emit('rian_bomb_reject',{id:dto.i})
@@ -67,7 +68,7 @@ export function onPlaceBomb (io:Server, socket:Socket, dto:PlaceBombDTO) {
 
 export function onMoveBomb (io:Server, socket:Socket, dto:MoveBombDTO) {
   if(pibuwrPreparing(socket))return
-  if(socket.data.combatAuthority){combatKick(socket,dto);return}
+  if(socket.data.combatAuthority){if(combatRoomMatches(socket.data.roomId,dto))combatKick(socket,dto);return}
   const roomId = socket.data.roomId
   if (!dto || typeof dto.i !== 'string' || !dto.i || !['U','D','L','R'].includes(dto.s)) return
   if (!roomId || !socket.connected || !socket.rooms.has(roomId)) return
@@ -114,7 +115,7 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 }
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
-  if(socket.data.combatAuthority){if(socket.data.spriteId!==PIBUWR_SPRITE_ID)combatHold(socket,dto);return}
+  if(socket.data.combatAuthority){if(socket.data.spriteId!==PIBUWR_SPRITE_ID&&combatRoomMatches(socket.data.roomId,dto))combatHold(socket,dto);return}
   if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
   if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
   revealLeo(io,socket,'hold')
@@ -127,7 +128,7 @@ export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
 }
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
-  if(socket.data.combatAuthority){if(socket.data.spriteId!==PIBUWR_SPRITE_ID)combatFling(socket,dto);return}
+  if(socket.data.combatAuthority){if(socket.data.spriteId!==PIBUWR_SPRITE_ID&&combatRoomMatches(socket.data.roomId,dto))combatFling(socket,dto);return}
   if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
   if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
   revealLeo(io,socket,'fling')
@@ -139,7 +140,7 @@ export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
 
 export function onNullifyBlock (io:Server, socket:Socket, dto:NullifyBlockDTO) {
   if (!dto || !Array.isArray(dto.a) || dto.a.length!==2 || isStunned(socket)) return
-  if(socket.data.combatAuthority&&!combatActionAllowed(socket))return
+  if(socket.data.combatAuthority&&(!combatRoomMatches(socket.data.roomId,dto)||!combatActionAllowed(socket)))return
   // O servidor só aceita a coleta de um bônus realmente REVELADO,
   // ainda presente no mapa, e próximo do próprio jogador que solicitou.
   const picked=onFlexBonusPicked(socket,dto.a,dto.revision)

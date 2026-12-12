@@ -1,10 +1,18 @@
+import { COMBAT_PROTOCOL_VERSION } from '#/combat'
 import type { MapChoice } from '#/mapSelection'
 import io from 'socket.io-client'
 import { BacktrackConfirmDTO, CallAnswerDTO, CallOfferDTO, CharacterSelectionDTO, FlingBombDTO, HoldBombDTO, IceCandidateDTO, IhmPickupDTO, JoinRoomDTO, KickImpactDTO, KillDTO, LobbyReadyDTO, MoveDTO, MoveBombDTO, NullifyBlockDTO, PlaceBombDTO, StunFireDTO, StunHitDTO, UserDTO } from '#/dto'
 import { SERVER_URL } from '~/constants'
 
 // Preserva fallback polling na primeira conexão e lembra upgrade bem-sucedido.
-export const socket = io(SERVER_URL, { rememberUpgrade: true })
+export const socket = io(SERVER_URL, { rememberUpgrade: true, auth:{combatProtocol:COMBAT_PROTOCOL_VERSION} })
+let combatRoomId:string|undefined
+export function setCombatRoom(roomId?:string){combatRoomId=roomId}
+function roundPayload<T extends object>(dto:T):T&{roomId?:string}{return combatRoomId?{...dto,roomId:combatRoomId}:dto}
+function maySendCombat(){return !combatRoomId||socket.connected}
+export function emitCombatForfeit(roomId:string){
+  if(socket.connected&&combatRoomId===roomId)socket.emit('combat_forfeit',{roomId})
+}
 
 let movementEpoch = 0
 let garbageEpoch = 0
@@ -69,15 +77,15 @@ export function emitExitPairing () {
     'connected:', socket.connected
   )
 
-  socket.emit('exit_pairing')
+  if(socket.connected)socket.emit('exit_pairing')
 }
 
 export function emitFlingBomb (dto:FlingBombDTO) {
-  socket.emit('fb', dto)
+  if(maySendCombat())socket.emit('fb', roundPayload(dto))
 }
 
 export function emitHoldBomb (dto:HoldBombDTO) {
-  socket.emit('hb', dto)
+  if(maySendCombat())socket.emit('hb', roundPayload(dto))
 }
 
 export function emitIceCandidate (dto:IceCandidateDTO) {
@@ -119,14 +127,14 @@ export function emitKill (dto:KillDTO) {
 export function emitMove (dto:MoveDTO) {
   const payload={...dto,q:movementEpoch}
   delete payload.snapshot
-  socket.emit('mv', payload)
+  if(maySendCombat())socket.emit('mv', roundPayload(payload))
 }
 
 // Apenas snapshots intermediários são descartáveis. Não trocar emitMove
 // por volatile genericamente: uma coleta precisa receber a posição primeiro.
 export function emitMovementSnapshot(dto:MoveDTO) {
   if(dto.m!==1) return emitMove(dto)
-  socket.volatile.emit('mv',{...dto,q:movementEpoch,snapshot:true})
+  if(maySendCombat())socket.volatile.emit('mv',roundPayload({...dto,q:movementEpoch,snapshot:true}))
 }
 
 // O impacto só é anunciado por quem iniciou o chute buff.
@@ -135,15 +143,15 @@ export function emitKickImpact (dto:KickImpactDTO) {
 }
 
 export function emitMoveBomb (dto:MoveBombDTO) {
-  socket.emit('mb', dto)
+  if(maySendCombat())socket.emit('mb', roundPayload(dto))
 }
 
 export function emitNullifyBlock (dto:NullifyBlockDTO) {
-  socket.emit('nb', dto)
+  if(maySendCombat())socket.emit('nb', roundPayload(dto))
 }
 
 export function emitPlaceBomb (dto:PlaceBombDTO) {
-  socket.emit('pb', {...dto,gcEpoch:garbageEpoch})
+  if(maySendCombat())socket.emit('pb',roundPayload({...dto,gcEpoch:garbageEpoch}))
 }
 
 export function emitReady () {

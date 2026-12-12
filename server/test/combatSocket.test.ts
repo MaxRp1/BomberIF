@@ -3,13 +3,14 @@ import test from 'node:test'
 import type { Server } from 'socket.io'
 import type { Socket } from '../src/extends'
 import type { BlockDTO,GameStateDTO,PlaceBombDTO,StartGameDTO } from '../../shared/dto'
+import { combatProtocolCompatible,combatRoomMatches } from '../../shared/combat'
 import type { CombatUpdateDTO } from '../../shared/combat'
-import { initializeCombatRoom,combatBombIds } from '../src/combatSocket'
+import { initializeCombatRoom,combatBombIds,onCombatForfeit } from '../src/combatSocket'
 import { initializeFlexBoard,fieldTerrain,onFlexBlockDestroyed } from '../src/flex'
 import { beginRankingRound,cancelRankingRound } from '../src/ranking'
 import { initializeRianRound,clearRianRound,onRianBombResolved,onRianGarbageCollect } from '../src/rian'
 import { onReady } from '../src/manager'
-import { onPlaceBomb,onKill,onFrankLifeUsed,onKickImpact,onNullifyBlock,onMove } from '../src/game'
+import { onHoldBomb,onFlingBomb,onPlaceBomb,onKill,onFrankLifeUsed,onKickImpact,onNullifyBlock,onMove } from '../src/game'
 import { SUDDEN_DEATH_START_MS,suddenDeathCells,wallFallMs } from '../../shared/suddenDeath'
 
 function withClock(run:(advance:(time:number)=>void)=>void){
@@ -44,7 +45,7 @@ function fixture(roomId:string,sprites=[10,1],stage=2){
   beginRankingRound(roomId,peers.map(p=>p.id),state)
   initializeCombatRoom(io,dto)
   const ready=()=>peers.forEach(p=>onReady(io,p))
-  const bomb=(id:string,epoch=0):PlaceBombDTO=>({i:id,p:99,r:999,x:208,y:176,a:[10,12],gcEpoch:epoch})
+  const bomb=(id:string,epoch=0):PlaceBombDTO=>({roomId,i:id,p:99,r:999,x:208,y:176,a:[10,12],gcEpoch:epoch})
   const updates=()=>events.filter(e=>e.name==='combat_update').map(e=>e.dto as CombatUpdateDTO)
   const cleanup=()=>{cancelRankingRound(roomId);clearRianRound(roomId)}
   return {roomId,events,peers,io,dto,ready,bomb,updates,cleanup}
@@ -94,9 +95,9 @@ test('destruição confirmada revela power-up somente após 600ms e coleta uma v
       assert.deepEqual(f.updates().flatMap(u=>u.destroyed),[{a:[0,1],revision:0}])
       assert.equal(fieldTerrain(f.roomId)?.[0][1]?.t,'D')
       advance(3599);p.data.playerX=33;p.data.playerY=9
-      onNullifyBlock(f.io,p,{a:[0,1],revision:0});assert.equal(f.events.filter(e=>e.name==='nb').length,0)
+      onNullifyBlock(f.io,p,{roomId:f.roomId,a:[0,1],revision:0});assert.equal(f.events.filter(e=>e.name==='nb').length,0)
       advance(3600);assert.equal(fieldTerrain(f.roomId)?.[0][1]?.t,'B')
-      onNullifyBlock(f.io,p,{a:[0,1],revision:0});onNullifyBlock(f.io,p,{a:[0,1],revision:0})
+      onNullifyBlock(f.io,p,{roomId:f.roomId,a:[0,1],revision:0});onNullifyBlock(f.io,p,{roomId:f.roomId,a:[0,1],revision:0})
       assert.equal(f.events.filter(e=>e.name==='nb').length,1)
       onPlaceBomb(f.io,p,f.bomb('B'))
       assert.equal(f.events.filter(e=>e.name==='pb').at(-1)?.dto.r,3)
@@ -158,9 +159,45 @@ test('movimento retransmite estado de carregamento do servidor, não o h forjado
     const f=fixture('movement')
     try{
       f.ready();const p=f.peers[0]
-      onMove(f.io,p,{h:1,m:0,p:99,s:'D',x:17,y:9,q:0})
+      onMove(f.io,p,{roomId:f.roomId,h:1,m:0,p:99,s:'D',x:17,y:9,q:0})
       assert.equal(f.events.find(e=>e.name==='mv')?.dto.h,0)
       assert.equal(f.events.find(e=>e.name==='mv')?.dto.p,0)
+    }finally{f.cleanup()}
+  })
+})
+
+test('versão incompatível e comandos de outra rodada não são aceitos',()=>{
+  assert.equal(combatProtocolCompatible(1),true)
+  for(const v of [undefined,null,0,2,'1'])assert.equal(combatProtocolCompatible(v),false)
+  assert.equal(combatRoomMatches('room',{roomId:'room'}),true)
+  for(const v of [undefined,null,{},'room',{roomId:'old'}])assert.equal(combatRoomMatches('room',v),false)
+  withClock(()=>{
+    const f=fixture('identity')
+    try{
+      f.ready();const p=f.peers[0]
+      onPlaceBomb(f.io,p,{...f.bomb('old'),roomId:'old'})
+      onMove(f.io,p,{roomId:'old',h:0,m:0,p:0,s:'D',x:209,y:169})
+      onCombatForfeit(p,{roomId:'old',p:1})
+      assert.equal(p.data.alive,true);assert.equal(p.data.playerX,17);assert.deepEqual(combatBombIds(f.roomId),[])
+      onCombatForfeit(p,{roomId:f.roomId,p:1})
+      assert.equal(p.data.alive,false);assert.equal(f.peers[1].data.alive,true)
+      assert.equal(f.events.filter(e=>e.name==='kl').length,1)
+    }finally{f.cleanup()}
+  })
+})
+test('Léo só revela depois de ação válida; pedidos bloqueados conservam invisibilidade',()=>{
+  withClock(advance=>{
+    const f=fixture('leo-v1',[13,1])
+    try{
+      f.ready();advance(100);const p=f.peers[0]
+      p.data.leoActiveUntil=10100;p.data.leoReadyAt=40100
+      onHoldBomb(f.io,p,{roomId:f.roomId,i:'missing',p:0})
+      onFlingBomb(f.io,p,{roomId:f.roomId,i:'missing',p:0,s:'R',x:0,y:0})
+      onPlaceBomb(f.io,p,{...f.bomb('stale'),roomId:'old'})
+      assert.equal(p.data.leoActiveUntil,10100)
+      onPlaceBomb(f.io,p,f.bomb('valid'))
+      const reveal=f.events.findIndex(e=>e.name==='leo_state'),pb=f.events.findIndex(e=>e.name==='pb')
+      assert.ok(reveal>=0&&reveal<pb);assert.equal(p.data.leoActiveUntil,0);assert.equal(p.data.leoReadyAt,30100)
     }finally{f.cleanup()}
   })
 })

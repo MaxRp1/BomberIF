@@ -114,7 +114,7 @@ export function onKickImpact (io:Server, socket:Socket, dto:KickImpactDTO) {
 }
 
 export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
-  if(socket.data.combatAuthority){combatHold(socket,dto);return}
+  if(socket.data.combatAuthority){if(socket.data.spriteId!==PIBUWR_SPRITE_ID)combatHold(socket,dto);return}
   if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
   if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
   revealLeo(io,socket,'hold')
@@ -127,7 +127,7 @@ export function onHoldBomb (io:Server, socket:Socket, dto:HoldBombDTO) {
 }
 
 export function onFlingBomb (io:Server, socket:Socket, dto:FlingBombDTO) {
-  if(socket.data.combatAuthority){combatFling(socket,dto);return}
+  if(socket.data.combatAuthority){if(socket.data.spriteId!==PIBUWR_SPRITE_ID)combatFling(socket,dto);return}
   if (socket.data.spriteId===PIBUWR_SPRITE_ID||isStunned(socket)) return
   if(socket.data.spriteId===LEO_SPRITE_ID&&(!dto||typeof dto.i!=='string'||!dto.i||socket.data.alive!==true||!socket.data.backtrackRoundReady||!socket.rooms.has(socket.data.roomId)))return
   revealLeo(io,socket,'fling')

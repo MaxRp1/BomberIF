@@ -9,6 +9,7 @@ import type { PibuwrRequestDTO,PibuwrPrepareDTO,PibuwrRejectDTO,
   PibuwrReleaseDTO,PibuwrStepDTO,PibuwrChargeDTO,WaveAxes } from '#/pibuwr'
 import { destroyFieldTerrain,fieldTerrain } from '~/flex'
 import { TILE_SIZE } from '#/constants'
+import { combatWaveImpact,combatActionAllowed } from '~/combatSocket'
 
 interface Guitar {
   capacity:number;recoveries:number[];baseReach:number;virusUntil:number
@@ -88,6 +89,7 @@ export function onPibuwrAttack(io:Server,socket:Socket,dto:PibuwrRequestDTO){
   const originCell=terrain?.[origin[0]]?.[origin[1]]
   if(!Number.isFinite(x)||!Number.isFinite(y)||originCell===undefined||originCell?.t==='I'||originCell?.t==='D')
     return reject('blocked')
+  if(socket.data.combatAuthority&&!combatActionAllowed(socket,now))return reject('unavailable')
   const recovery=consumeCharge(g.capacity,g.recoveries,now)
   if(!recovery)return reject('charging')
   g.recoveries=recovery
@@ -119,6 +121,7 @@ export function onPibuwrAttack(io:Server,socket:Socket,dto:PibuwrRequestDTO){
         impact.destroyedRevision=revision
       }
       io.to(roomId).emit('pibuwr_step',impact)
+      if(socket.data.combatAuthority&&impact.destroyedRevision===undefined)combatWaveImpact(roomId,a,p)
       if(impact.destroyedRevision===undefined&&step<reach)
         schedule(round!,roomId,()=>advance(step+1),PIBUWR_STEP_MS)
     }

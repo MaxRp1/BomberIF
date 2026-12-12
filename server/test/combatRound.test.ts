@@ -128,3 +128,28 @@ test('parede súbita pode cancelar bomba da casa sem apagar outras',()=>{
   const f=fixture();f.round.place(f.peers[0],'A',0);f.round.place(f.peers[1],'B',0)
   assert.deepEqual(f.round.cancelAt([0,0],1)!.canceled,['A']);assert.equal(f.round.hasBomb('B'),true)
 })
+
+test('Distorção não permite colocar bomba nem carregar, mas preserva chute',()=>{
+  const f=fixture([12,0]);f.move(0,[4,4]);f.move(1,[4,4])
+  assert.equal(f.round.place(f.peers[0],'fake',0),null)
+  f.round.place(f.peers[1],'A',0)
+  f.round.pickup(f.peers,0,{b:3,mutation:'buff'},0)
+  assert.equal(f.round.hold(f.peers[0],'A',0),false)
+  f.round.pickup(f.peers,0,{b:4},0)
+  assert.equal(f.round.kick(f.peers[0],'A','R',0),true)
+})
+test('onda: dano imediato poupa dono, respeita Frank e não queima bônus',()=>{
+  const f=fixture([12,10,0]);f.move(0,[4,4]);f.move(1,[4,4]);f.move(2,[4,5])
+  f.grid[4][4]={t:'B'}
+  const out=f.round.waveImpact(10,f.peers,[4,4],0)!
+  assert.deepEqual(out.frank,[1]);assert.deepEqual(out.defeated,[]);assert.equal(f.grid[4][4]?.t,'B')
+  f.move(2,[4,4]);assert.equal(f.round.advance(20,f.peers),null)
+})
+test('onda força cadeia e explosões de bombas podem atingir Pibuwr',()=>{
+  const f=fixture([12,0,0]);f.move(0,[4,4]);f.move(1,[4,5]);f.move(2,[4,6])
+  f.round.place(f.peers[1],'A',0);f.round.place(f.peers[2],'B',0)
+  const out=f.round.waveImpact(10,f.peers,[4,5],0)!
+  assert.deepEqual(out.blasts.map(b=>b.id),['A','B']);assert.ok(out.defeated.includes(0))
+  assert.ok(out.defeated.includes(1));assert.ok(out.defeated.includes(2))
+  assert.deepEqual(out.stock,[{p:1,available:1},{p:2,available:1}])
+})

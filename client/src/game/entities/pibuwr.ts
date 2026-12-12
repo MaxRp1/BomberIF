@@ -129,6 +129,7 @@ export function applyPibuwrStep(state:GameState,dto:PibuwrStepDTO,seen:Set<strin
     if(cell?.t==='D'&&(cell.flexVersion??0)===dto.destroyedRevision)state.blocks.destroyBlock(dto.a)
     return true
   }
+  if(state.combatProtocol===1)return true // dano e cadeia chegam pelo combat_update
   const player=state.players.myself
   if(player?.active&&player.index!==dto.p&&isCollidingForced(player,{x:(c+1)*TILE_SIZE,y:(r+1)*TILE_SIZE}))
     player.kill(true,'bomb') // mesmas proteções do Frank e Firewall

@@ -5,6 +5,7 @@ import type { TileAxes } from '../../shared/chainReaction'
 import type { CombatBombDTO,CombatUpdateDTO,CombatTerrainDTO } from '../../shared/combat'
 import { rotationActive } from '../../shared/adriana'
 import { fieldPlayerCell } from '../../shared/field'
+import { PIBUWR_SPRITE_ID } from '../../shared/pibuwr'
 import { ExplosionRound,EXPLOSION_WINDOW_MS } from './explosions'
 import type { ExplosionGrid } from './explosions'
 import { availableBombs,createCombatPlayer,reserveBomb,releaseBomb,
@@ -81,7 +82,7 @@ export class CombatRound {
   }
   place(peer:CombatPeer,id:unknown,now:number):CombatBombDTO|null{
     const p=this.player(peer,now),grid=this.terrain.grid()
-    if(!p||typeof id!=='string'||!id||id.length>64||this.seen.has(id)||!grid.length)return null
+    if(!p||p.sprite===PIBUWR_SPRITE_ID||typeof id!=='string'||!id||id.length>64||this.seen.has(id)||!grid.length)return null
     const a=fieldPlayerCell(peer.x,peer.y)
     if(!inGrid(grid,a)||grid[a[0]][a[1]]!==null||this.occupied(a))return null
     const reserved=reserveBomb(p,id,now,this.random)
@@ -103,14 +104,14 @@ export class CombatRound {
   kickMode(index:number){return this.players.get(index)?.kickMode}
   hold(peer:CombatPeer,id:string,now:number):boolean{
     const p=this.player(peer,now),b=this.bombs.get(id)
-    if(!p||!b||!canHoldCombatBomb(p,b.owner)||!this.overlaps(peer,b)||
+    if(!p||p.sprite===PIBUWR_SPRITE_ID||!b||!canHoldCombatBomb(p,b.owner)||!this.overlaps(peer,b)||
       [...this.bombs.values()].some(other=>other.holder===p.index))return false
     if(!holdMovingBomb(b,peer,now))return false
     this.sync(b,this.terrain.grid());this.dirty.add(id);return true
   }
   fling(peer:CombatPeer,id:string,side:SIDES,now:number):boolean{
     const p=this.player(peer,now),b=this.bombs.get(id)
-    if(!p||!b||!sideValid(side)||!flingMovingBomb(b,peer,side,now))return false
+    if(!p||p.sprite===PIBUWR_SPRITE_ID||!b||!sideValid(side)||!flingMovingBomb(b,peer,side,now))return false
     b.reach=combatFlingReach(p,b.reach)
     this.sync(b,this.terrain.grid());this.dirty.add(id);return true
   }
@@ -171,6 +172,37 @@ export class CombatRound {
       }
     }
     return this.advance(now,peers,forced)
+  }
+  // Onda é dano instantâneo por hitbox (não deixa janela de dano).
+  // Bônus revelados não são queimados; bombas detonadas pela onda
+  // passam pelo motor normal e podem atingir inclusive o guitarrista.
+  waveImpact(now:number,peers:readonly CombatPeer[],a:TileAxes,owner:number):CombatUpdateDTO|null{
+    if(this.closed)return null
+    const cell=this.terrain.grid()[a[0]]?.[a[1]]
+    if(cell===undefined||cell?.t==='I'||cell?.t==='D')return null
+    this.refreshAlive(peers)
+    const result=this.empty()
+    for(const peer of peers){
+      const p=this.players.get(peer.index)
+      if(!peer.alive||!p?.alive||peer.index===owner)continue
+      const x=(a[1]+1)*16,y=(a[0]+1)*16
+      if(!(peer.x+15>x&&peer.x<x+16&&peer.y+23>y&&peer.y+7<y+16))continue
+      const damage=applyBombDamage(p,now)
+      if(damage==='extra-life')result.frank.push(p.index)
+      else if(damage==='defeat')result.defeated.push(p.index)
+    }
+    // Mesmo lote: preservar os resultados do impacto direto e da cadeia.
+    const forced=[...this.bombs.values()].filter(b=>{
+      const holder=b.holder===undefined?undefined:peers.find(p=>p.index===b.holder)
+      return equal(holder?fieldPlayerCell(holder.x,holder.y):bombAxes(b),a)
+    }).map(b=>b.id)
+    const blast=this.advance(now,peers,forced)
+    if(blast){
+      blast.frank=[...new Set([...result.frank,...blast.frank])]
+      blast.defeated=[...new Set([...result.defeated,...blast.defeated])]
+      return blast
+    }
+    return this.flush(result,now)
   }
   private empty():CombatUpdateDTO{
     return {roomId:this.roomId,sequence:0,bombs:[],blasts:[],destroyed:[],burned:[],

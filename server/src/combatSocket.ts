@@ -13,6 +13,7 @@ import type { CombatBonus } from '~/combatInventory'
 import { fieldTerrain,destroyCombatTerrain,finishCombatReveals,burnCombatBonus,landCombatWall,syncCombatBombPositions,clearFlexBoard } from '~/flex'
 import { clearBacktrackingForSocket } from '~/backtracking'
 import { registerDefeat } from '~/ranking'
+import { revealLeo } from '~/leo'
 
 interface Room {
   io:Server
@@ -143,6 +144,7 @@ export function combatPlace(socket:Socket,dto:PlaceBombDTO,now=Date.now()):void{
   const r=beforeAction(socket,now)
   const b=r?.round.place(peer(socket),dto?.i,now)
   if(!r||!b){if(typeof dto?.i==='string')socket.emit('rian_bomb_reject',{id:dto.i});return}
+  revealLeo(r.io,socket,'bomb',now)
   // PB apenas para observabilidade; cliente v1 utiliza o lote confirmado.
   r.io.to(r.round.roomId).emit('pb',{i:b.id,p:b.owner,a:[Math.round(b.y/16)-1,Math.round(b.x/16)-1],
     x:b.x,y:b.y,r:b.reach,diagonal:b.diagonal,gcEpoch:dto.gcEpoch})
@@ -153,17 +155,22 @@ export function combatKick(socket:Socket,dto:MoveBombDTO,now=Date.now()):void{
   if(!r||!dto||!r.round.kick(peer(socket),dto.i,dto.s,now))return
   if(r.round.kickMode(socket.data.index)==='virus'){
     socket.data.stunnedUntil=Math.max(socket.data.stunnedUntil??0,now+KICK_VIRUS_STUN_MS)
+    revealLeo(r.io,socket,'stun',now)
     r.io.to(r.round.roomId).emit('kick_stun',{p:socket.data.index})
   }
   publish(r,r.round.advance(now,peers(r)))
 }
 export function combatHold(socket:Socket,dto:HoldBombDTO,now=Date.now()):void{
   const r=beforeAction(socket,now)
-  if(r&&dto&&r.round.hold(peer(socket),dto.i,now))publish(r,r.round.advance(now,peers(r)))
+  if(r&&dto&&r.round.hold(peer(socket),dto.i,now)){
+    revealLeo(r.io,socket,'hold',now);publish(r,r.round.advance(now,peers(r)))
+  }
 }
 export function combatFling(socket:Socket,dto:FlingBombDTO,now=Date.now()):void{
   const r=beforeAction(socket,now)
-  if(r&&dto&&r.round.fling(peer(socket),dto.i,dto.s,now))publish(r,r.round.advance(now,peers(r)))
+  if(r&&dto&&r.round.fling(peer(socket),dto.i,dto.s,now)){
+    revealLeo(r.io,socket,'fling',now);publish(r,r.round.advance(now,peers(r)))
+  }
 }
 export function combatPickup(socket:Socket,item:CombatBonus,now=Date.now()):void{
   const r=liveRoom(socket)
@@ -186,4 +193,12 @@ export function combatFieldImpact(roomId:string,dto:FieldImpactDTO,now=Date.now(
 export function combatOtherDefeat(socket:Socket):void{
   const r=liveRoom(socket)
   if(r&&socket.data.alive===true)defeat(r,[socket])
+}
+
+export function combatWaveImpact(roomId:string,a:[number,number],owner:number,now=Date.now()):void{
+  const r=rooms.get(roomId)
+  if(!r||r.startedAt===undefined)return
+  // Avançar a física antes de consultar a célula tocada pela onda.
+  tick(r,now)
+  if(stillOpen(r))publish(r,r.round.waveImpact(now,peers(r),a,owner))
 }

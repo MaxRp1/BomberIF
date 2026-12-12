@@ -9,6 +9,7 @@ import { INITIAL_BOMB_REACH, FIREWALL_EFFECT_DURATION_MS, applyLinearPickup,
   holdPickupMutation, kickPickupMutation, canPickUpBomb, reachAfterFling } from '../../shared/virus'
 import type { LinearMutation, LinearVirusState } from '../../shared/virus'
 import { bombFuseDuration, rollVictorFuse, VICTOR_SPRITE_ID } from '../../shared/victor'
+import { PIBUWR_SPRITE_ID } from '../../shared/pibuwr'
 import type { VictorFuseMs } from '../../shared/victor'
 
 export type CombatBonus = { b: NonNullable<BlockDTO['b']>; mutation?: BlockDTO['mutation'] }
@@ -39,7 +40,7 @@ export function availableBombs(p:CombatPlayer):number {
 }
 export function reserveBomb(p:CombatPlayer,id:string,now:number,random:()=>number=Math.random):
   {reach:number;fuseMs:number;victorFuseMs?:VictorFuseMs}|null {
-  if(!p.alive||!id||p.armed.has(id)||availableBombs(p)<1)return null
+  if(!p.alive||p.sprite===PIBUWR_SPRITE_ID||!id||p.armed.has(id)||availableBombs(p)<1)return null
   const victorFuseMs=p.sprite===VICTOR_SPRITE_ID?rollVictorFuse(random):undefined
   const fuseMs=bombFuseDuration(p.sprite===2?OVERCLOCK_DETONATION_MULTIPLIER:1,1,victorFuseMs)
   p.armed.add(id)
@@ -58,9 +59,10 @@ export function combatFlingReach(p:CombatPlayer,reach:number):number {
 function applyBonus(p:CombatPlayer,stage:number,item:CombatBonus,now:number,cache:boolean):void {
   if(!p.alive)return
   switch(item.b){
-    case 1: p.capacity++;break
+    case 1: if(p.sprite!==PIBUWR_SPRITE_ID)p.capacity++;break
     case 2: p.linear=applyLinearPickup(p.linear,stage,item.mutation,now);break
     case 3: {
+      if(p.sprite===PIBUWR_SPRITE_ID)break
       p.hold=true
       const mode=holdPickupMutation(stage,item.mutation)
       if(!cache||mode==='buff'||p.holdMode==='virus')p.holdMode=mode

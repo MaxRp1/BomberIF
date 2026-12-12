@@ -1,3 +1,10 @@
+## Compatibilização do combate v1 com os 14 personagens (11/12/2026)
+
+- Main `68283e3`: #31 e #32 integrados com autorização; sprites preservados. Merge de reconciliação `cf865ef` mantém ambas as linhas de trabalho, sem alterar branches dos personagens.
+- Distorção: carga, preparo e trajetória permanecem no servidor; cada passo livre aplica hitbox de dano instantâneo via CombatRound, sem atingir o dono nem queimar bônus. Cadeia usa o mesmo registro e motor de bombas; explosões secundárias atingem inclusive o guitarrista. A destruição por onda continua imediata como antes. Cliente v1 só anima, não aplica dano ou detona. Pibuwr não coloca/carrega bombas por pedidos forjados. Chute permitido fora da preparação.
+- Guia Anônima: revela antes da confirmação de PB, hold, fling e stun de chute vírus, somente depois de ação validada; conserva duração/recarga e opacidade. Dano não depende de renderização.
+- Três novos testes de orquestração da Distorção. CI desta revisão pendente; validação coletiva e negociação de protocolo ainda pendentes. Sem deploy.
+
 ## Integração de Pibuwr e Léo (11/12/2026)
 
 - PRs #31 e #32 integrados à main após autorização e confirmação funcional do responsável. Sprites originais preservados. Checks finais dos dois PRs aprovados. Sem deploy. PR #33 reconcilia as alterações de ambas as linhas de trabalho; migração das habilidades ainda sujeita à validação.
